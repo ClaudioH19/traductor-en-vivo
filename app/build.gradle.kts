@@ -12,8 +12,8 @@ android {
         applicationId = "app.traductorenvivo"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-hito1"
+        versionCode = 2
+        versionName = "0.2-hito2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // x86_64 solo sirve para el emulador. Para un APK más liviano: -Pabis=arm64-v8a
@@ -41,7 +41,14 @@ android {
     // Interfaces de sherpa-onnx para C y C++: la app solo usa la de Kotlin.
     packaging { jniLibs.excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric descarga Android por su cuenta: mismo espejo que en settings.gradle.kts.
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "maven-central-google")
+        }
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

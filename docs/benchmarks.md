@@ -30,6 +30,19 @@ Xeon de 2,3 GHz con 4 núcleos, sherpa-onnx 2.0.4 desde Python, 26-12-2026. Sirv
 | Canary | 0,15 | 0,81 s | 1,80 s | 1141 MB |
 | Pocket TTS | 0,19 | 0,62 s | 1,35 s | (la misma) |
 
+## Referencia en Android 14 emulado (no cumple ningún criterio)
+
+Emulador de GitHub, versión corta con 5 frases, 26-12-2026. Confirma que los modelos funcionan dentro de la app.
+
+| Ambos a la vez | RTF | Espera media | Peor espera | RAM máxima |
+|---|---|---|---|---|
+| Canary | 0,40 | 1,78 s | 3,82 s | 1111 MB |
+| Pocket TTS | 0,40 | 1,43 s | 1,95 s | (la misma) |
+
+**Atención al retraso:** cumplir el RTF no asegura la meta de 2 s. Con estos tiempos la voz empezaría unos 3,6 s después de cada frase; en el servidor, 1,8 s.
+
+## Cómo se eligió la configuración
+
 ### Duración de la voz de referencia
 
 La RAM de Pocket TTS depende de cuántos segundos de voz recibe como ejemplo. El error compara el texto original con lo que Canary entiende al escuchar la voz generada, en 6 frases y con 2 pasos.
