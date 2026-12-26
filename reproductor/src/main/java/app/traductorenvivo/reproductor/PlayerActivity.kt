@@ -31,27 +31,32 @@ class PlayerActivity : Activity() {
                 else AudioAttributes.ALLOW_CAPTURE_BY_ALL,
             )
             .build()
-        intent.clipData?.getItemAt(0)?.uri?.let { uri ->
-            player = MediaPlayer().apply {
-                setAudioAttributes(attributes)
-                setDataSource(this@PlayerActivity, uri)
-                prepare()
-                start()
-            }
-            return
+        val file = intent.clipData?.getItemAt(0)?.uri
+        val play: () -> Unit
+        val pause: () -> Unit
+        if (file != null) {
+            val player = MediaPlayer().also { this.player = it }
+            player.setAudioAttributes(attributes)
+            player.setDataSource(this, file)
+            player.prepare()
+            play = player::start
+            pause = player::pause
+        } else {
+            val track = loopingTone(attributes).also { this.track = it }
+            play = track::play
+            pause = track::pause
         }
-        val track = loopingTone(attributes).also { this.track = it }
 
         val pauses = mode == "pausa"
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(pauses)
             .setOnAudioFocusChangeListener { change ->
-                if (pauses) if (change < 0) track.pause() else track.play()
+                if (pauses) if (change < 0) pause() else play()
             }
             .build()
         getSystemService(AudioManager::class.java).requestAudioFocus(request)
-        track.play()
+        play()
     }
 
     private fun loopingTone(attributes: AudioAttributes): AudioTrack {

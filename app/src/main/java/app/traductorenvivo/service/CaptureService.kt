@@ -24,17 +24,21 @@ import app.traductorenvivo.BuildConfig
 import app.traductorenvivo.R
 import app.traductorenvivo.audio.Downsampler
 import app.traductorenvivo.audio.Level
+import app.traductorenvivo.audio.OriginalDucker
 import app.traductorenvivo.audio.PlaybackCapture
 import app.traductorenvivo.audio.SilenceWatch
+import app.traductorenvivo.audio.VoiceOutput
 import app.traductorenvivo.audio.VoicePlayer
 import app.traductorenvivo.audio.Wav
 import app.traductorenvivo.bench.MemoryWatch
 import app.traductorenvivo.engine.CanaryTranslator
+import app.traductorenvivo.engine.PocketSynthesizer
 import app.traductorenvivo.models.ModelCatalog
 import app.traductorenvivo.models.ModelStore
 import app.traductorenvivo.pipeline.LiveStats
 import app.traductorenvivo.pipeline.LiveTranslator
 import app.traductorenvivo.pipeline.PhraseSplitter
+import app.traductorenvivo.pipeline.VoiceOver
 import app.traductorenvivo.ui.MainActivity
 import java.time.LocalDate
 import java.util.concurrent.Executors
@@ -46,6 +50,11 @@ class CaptureService : Service() {
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var session: Session? = null
     private var shownText: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        OriginalDucker.recover(this)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -136,8 +145,13 @@ class CaptureService : Service() {
         private val silenceWatch = SilenceWatch(limitSamples = 5 * Downsampler.OUTPUT_RATE)
 
         private val overlay = CaptionOverlay(this@CaptureService)
-        private val stats = LiveStats(SystemClock.elapsedRealtime())
-        private val live = createTranslator()
+        private val models = ModelStore.of(this@CaptureService)
+        private val voiceSettings = VoiceSettings(this@CaptureService)
+        private val withVoice = models.isReady && voiceSettings.enabled
+        private val stats = LiveStats(SystemClock.elapsedRealtime(), withVoice)
+        private val ducker = OriginalDucker(this@CaptureService, CaptureStore::log)
+        private val voiceOver = if (withVoice) createVoiceOver() else null
+        private val live = if (models.isReady) createTranslator() else null
         val initialLiveState = if (live == null) LiveState.OFF else LiveState.LOADING
 
         @Volatile
@@ -152,7 +166,9 @@ class CaptureService : Service() {
 
         private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
             override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+                val wasActive = playerActive
                 playerActive = configs.hasOriginal()
+                if (wasActive && !playerActive) ducker.onOriginalStopped()
             }
         }
 
@@ -160,20 +176,50 @@ class CaptureService : Service() {
             projection.registerCallback(projectionCallback, mainHandler)
             audioManager.registerAudioPlaybackCallback(playbackCallback, mainHandler)
             playerActive = audioManager.activePlaybackConfigurations.hasOriginal()
+            voiceOver?.start()
             live?.start() ?: CaptureStore.log("Sin modelos: captura sin subtítulos")
             capture.start(projection)
             mainHandler.postDelayed(::refreshNotification, NOTIFICATION_PERIOD_MS)
+            sampleHealth()
         }
 
-        private fun createTranslator(): LiveTranslator? {
-            val models = ModelStore.of(this@CaptureService)
-            if (!models.isReady) return null
-            return LiveTranslator(
-                openSplitter = { PhraseSplitter(models.file(ModelCatalog.VAD_PATH)) },
-                openTranslator = { CanaryTranslator(models.file(ModelCatalog.CANARY_DIRECTORY), TRANSLATOR_THREADS) },
-                listener = translatorListener,
-                clockMs = SystemClock::elapsedRealtime,
-            )
+        private fun createTranslator() = LiveTranslator(
+            openSplitter = { PhraseSplitter(models.file(ModelCatalog.VAD_PATH)) },
+            openTranslator = { CanaryTranslator(models.file(ModelCatalog.CANARY_DIRECTORY), ENGINE_THREADS) },
+            listener = translatorListener,
+            clockMs = SystemClock::elapsedRealtime,
+        )
+
+        private fun createVoiceOver() = VoiceOver(
+            openSynthesizer = {
+                PocketSynthesizer(models.file(ModelCatalog.POCKET_DIRECTORY), voiceSettings.voice, ENGINE_THREADS)
+                    // La primera frase prepara la voz y es más lenta.
+                    .also { it.synthesize("Hola.").collect {} }
+            },
+            sink = VoiceOutput(audioManager, ducker),
+            listener = voiceListener,
+            clockMs = SystemClock::elapsedRealtime,
+        )
+
+        private val voiceListener
+            get() = object : VoiceOver.Listener {
+                override fun onVoiceReady() = CaptureStore.log("Voz lista")
+
+                override fun onSpoken(delayMs: Long, speed: Float, queued: Boolean) =
+                    stats.spoken(SystemClock.elapsedRealtime(), delayMs, speed, queued)
+
+                override fun onVoiceSkipped() = stats.voiceSkipped()
+
+                /** Sin voz, los subtítulos siguen sirviendo. */
+                override fun onVoiceFailure(error: Throwable) {
+                    Log.e("CaptureService", "Falló la voz", error)
+                    CaptureStore.log("La voz se detuvo: ${error.message}. Los subtítulos siguen")
+                }
+            }
+
+        private fun sampleHealth() {
+            stats.health(Health.read(this@CaptureService))
+            mainHandler.postDelayed(::sampleHealth, HEALTH_PERIOD_MS)
         }
 
         private val translatorListener
@@ -186,6 +232,7 @@ class CaptureService : Service() {
                 override fun onCaption(text: String, delayMs: Long) {
                     stats.caption(SystemClock.elapsedRealtime(), delayMs, MemoryWatch.currentMb())
                     CaptureStore.addCaption(text)
+                    voiceOver?.say(text, SystemClock.elapsedRealtime() - delayMs)
                     mainHandler.post { if (session === this@Session && !CaptureStore.screenVisible) overlay.show(text) }
                 }
 
@@ -222,6 +269,7 @@ class CaptureService : Service() {
             if (test != null) return
             CaptureStore.update { it.copy(testSeconds = 0, report = null, recording = null) }
             CaptureStore.log("Prueba de 30 s iniciada")
+            voiceOver?.muted = true // la prueba compara tramos con y sin su propia voz
             // El WAV solo existe en la compilación debug.
             test = DuckTest(keepAudio = BuildConfig.DEBUG, playVoice = ::startVoice)
             refreshText()
@@ -244,6 +292,7 @@ class CaptureService : Service() {
             }
             if (current != null && finished) {
                 test = null
+                voiceOver?.muted = false
                 storage.execute { finishTest(current) }
             }
         }
@@ -293,6 +342,8 @@ class CaptureService : Service() {
             test = null
             capture.stop()
             live?.close()
+            voiceOver?.close()
+            ducker.close() // el volumen vuelve ahora, sin esperar a que la voz termine de cerrarse
             overlay.hide()
             voice.close()
             projection.stop()
@@ -351,7 +402,8 @@ class CaptureService : Service() {
         private const val CHANNEL_ID = "captura"
         private const val NOTIFICATION_ID = 1
         private const val NOTIFICATION_PERIOD_MS = 1_000L
-        private const val TRANSLATOR_THREADS = 2
+        private const val HEALTH_PERIOD_MS = 30_000L
+        private const val ENGINE_THREADS = 2
 
         fun command(context: Context, action: String): Intent =
             Intent(context, CaptureService::class.java).setAction(action)

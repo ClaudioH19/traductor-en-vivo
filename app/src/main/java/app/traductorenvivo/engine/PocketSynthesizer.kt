@@ -9,6 +9,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsPocketModelConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
@@ -43,6 +44,7 @@ class PocketSynthesizer(directory: File, voice: Voice, threads: Int) : SpeechSyn
             referenceAudio = FloatArray(length) { reference.samples[it] / 32768f },
             referenceSampleRate = reference.sampleRate,
             numSteps = FLOW_STEPS,
+            extra = mapOf("chunk_size" to "$CHUNK_FRAMES", "max_char_in_sentence" to "$MAX_SENTENCE"),
         )
     }
 
@@ -50,9 +52,12 @@ class PocketSynthesizer(directory: File, voice: Voice, threads: Int) : SpeechSyn
 
     override fun synthesize(text: String): Flow<FloatArray> = channelFlow {
         mutex.withLock {
-            tts.generateWithConfigAndCallback(text, generation) { samples ->
-                // Devolver 0 interrumpe la generación si ya nadie escucha.
-                if (trySendBlocking(samples.copyOf()).isSuccess) 1 else 0
+            for (piece in SpokenText.pieces(SpokenText.normalize(text))) {
+                ensureActive()
+                tts.generateWithConfigAndCallback(piece, generation) { samples ->
+                    // Devolver 0 interrumpe la generación si ya nadie escucha.
+                    if (trySendBlocking(samples.copyOf()).isSuccess) 1 else 0
+                }
             }
         }
     }.flowOn(Dispatchers.Default)
@@ -63,5 +68,9 @@ class PocketSynthesizer(directory: File, voice: Voice, threads: Int) : SpeechSyn
         /** La RAM crece con la referencia: con 10 s ocupa cerca del doble que con 5 s. */
         const val REFERENCE_SECONDS = 5
         const val FLOW_STEPS = 2
+
+        /** Cuadros de 80 ms por bloque de audio. */
+        const val CHUNK_FRAMES = 4
+        const val MAX_SENTENCE = 100
     }
 }

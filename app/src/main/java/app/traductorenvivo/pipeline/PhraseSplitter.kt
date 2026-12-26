@@ -25,8 +25,7 @@ class PhraseSplitter(model: File) : SpeechSplitter {
                 minSilenceDuration = PAUSE_SECONDS,
                 minSpeechDuration = 0.25f,
                 windowSize = WINDOW,
-                // Pasado este largo el VAD busca una pausa con más ganas; no es un corte exacto.
-                maxSpeechDuration = 8f,
+                maxSpeechDuration = MAX_SECONDS,
             ),
         ),
     )
@@ -65,6 +64,12 @@ class PhraseSplitter(model: File) : SpeechSplitter {
     companion object {
         /** Silencio que cierra una frase. Se eligió midiendo: ver docs/benchmarks.md. */
         const val PAUSE_SECONDS = 0.25f
+
+        /**
+         * Pasado este largo el VAD acepta pausas más breves; no es un corte exacto. Con frases largas la
+         * voz se atrasa, porque cada una espera a que termine la anterior.
+         */
+        private const val MAX_SECONDS = 4f
         private const val WINDOW = 512
     }
 }

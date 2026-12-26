@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Traductor en vivo</string>
-    <string name="milestone">Hito 3: subtítulos en vivo, de inglés a español</string>
+    <string name="milestone">Hito 4: voz y subtítulos en vivo, de inglés a español</string>
     <string name="start">Iniciar</string>
     <string name="stop">Detener</string>
     <string name="test_voice">Voz de prueba</string>
@@ -12,7 +12,7 @@
     <string name="level_none">Sin captura</string>
     <string name="result_title">Resultado de la prueba</string>
     <string name="events_title">Registro</string>
-    <string name="how_to">1. Toca «Iniciar» y acepta el permiso.\n2. Abre YouTube y reproduce un video en inglés.\n3. Lee los subtítulos sobre el video o en la notificación.\n4. Al terminar, toca «Detener» para ver el resultado.</string>
+    <string name="how_to">1. Toca «Iniciar» y acepta el permiso.\n2. Abre YouTube y reproduce un video en inglés.\n3. Escucha la traducción encima del video. Los subtítulos salen sobre el video o en la notificación.\n4. Al terminar, toca «Detener» para ver el resultado.</string>
     <string name="blocked">Hay algo sonando, pero solo llega silencio. Es posible que esa app bloquee la captura.</string>
     <string name="need_audio">Sin el permiso de micrófono Android no deja capturar el audio de otras apps. Actívalo en Ajustes › Apps › Traductor en vivo › Permisos.</string>
     <string name="need_notifications">Sin notificaciones no verás los controles mientras usas YouTube. Actívalas en Ajustes para hacer la prueba.</string>
@@ -42,4 +42,5 @@
     <string name="wait_benchmark">Espera a que termine la tarea de la pantalla de modelos, o cancélala.</string>
     <string name="capture_test_title">Prueba de captura (hito 1)</string>
     <string name="capture_test_hint">Con YouTube en pantalla, abre la notificación y toca «Prueba 30 s». No cambies de app hasta que termine: YouTube puede pausarse.</string>
+    <string name="voice_enabled">Voz en español</string>
 </resources>

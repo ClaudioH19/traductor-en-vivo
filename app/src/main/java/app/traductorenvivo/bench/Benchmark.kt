@@ -2,7 +2,6 @@ package app.traductorenvivo.bench
 
 import android.content.Context
 import android.os.Build
-import android.os.PowerManager
 import app.traductorenvivo.audio.Wav
 import app.traductorenvivo.engine.CanaryTranslator
 import app.traductorenvivo.engine.PocketSynthesizer
@@ -11,6 +10,7 @@ import app.traductorenvivo.engine.SpeechTranslator
 import app.traductorenvivo.models.ModelCatalog
 import app.traductorenvivo.models.ModelStore
 import app.traductorenvivo.pipeline.PhraseSplitter
+import app.traductorenvivo.service.Health
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -69,7 +69,7 @@ class Benchmark(
             ramTranslatorMb = ramTranslator,
             ramSynthesizerMb = ramSynthesizer,
             ramTogetherMb = ramTogether,
-            thermalStatus = thermalStatus(),
+            thermalStatus = Health.describe(Health.read(context).thermalStatus),
             translations = translations,
         )
     }
@@ -120,14 +120,6 @@ class Benchmark(
         MemoryWatch().use { memory ->
             val result = block()
             result to memory.peakMb
-        }
-
-    private fun thermalStatus(): String =
-        when (context.getSystemService(PowerManager::class.java).currentThermalStatus) {
-            PowerManager.THERMAL_STATUS_NONE -> "normal"
-            PowerManager.THERMAL_STATUS_LIGHT -> "algo tibio"
-            PowerManager.THERMAL_STATUS_MODERATE -> "caliente"
-            else -> "muy caliente, Android está bajando el rendimiento"
         }
 
     private class Stopwatch {

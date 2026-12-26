@@ -16,16 +16,21 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import app.traductorenvivo.R
+import app.traductorenvivo.audio.OriginalDucker
 import app.traductorenvivo.bench.BenchmarkSession
+import app.traductorenvivo.engine.PocketSynthesizer.Voice
 import app.traductorenvivo.models.ModelStore
 import app.traductorenvivo.service.CaptureService
 import app.traductorenvivo.service.CaptureStatus
 import app.traductorenvivo.service.CaptureStore
 import app.traductorenvivo.service.DuckTest
 import app.traductorenvivo.service.LiveState
+import app.traductorenvivo.service.VoiceSettings
 
 /** Pantalla principal: permisos, inicio y detención, subtítulos y resultados. */
 class MainActivity : Activity() {
@@ -46,11 +51,17 @@ class MainActivity : Activity() {
         button(R.id.open_benchmark).setOnClickListener { openModels() }
         button(R.id.open_downloads).setOnClickListener { openModels() }
         button(R.id.allow_overlay).setOnClickListener { requestOverlay() }
+        val voiceSettings = VoiceSettings(this)
+        voiceSwitch().isChecked = voiceSettings.enabled
+        voiceSwitch().setOnCheckedChangeListener { _, checked -> voiceSettings.enabled = checked }
+        voiceButton(voiceSettings.voice).isChecked = true
+        for (voice in Voice.entries) voiceButton(voice).setOnClickListener { voiceSettings.voice = voice }
     }
 
     override fun onStart() {
         super.onStart()
         CaptureStore.screenVisible = true
+        if (!CaptureStore.status.running) OriginalDucker.recover(this)
         modelsReady = ModelStore.of(this).isReady
         button(R.id.open_downloads).showIf(!modelsReady)
         button(R.id.allow_overlay).showIf(modelsReady && !Settings.canDrawOverlays(this))
@@ -76,6 +87,8 @@ class MainActivity : Activity() {
         text(R.id.message).show(message)
 
         text(R.id.captions).setIfChanged(captionsText(status))
+        voiceSwitch().isEnabled = !status.running
+        for (voice in Voice.entries) voiceButton(voice).isEnabled = !status.running
 
         val bar = findViewById<ProgressBar>(R.id.level_bar)
         bar.progress = if (status.running) (status.levelDb + bar.max).toInt().coerceIn(0, bar.max) else 0
@@ -193,6 +206,10 @@ class MainActivity : Activity() {
 
     private fun isGranted(permission: String) =
         checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun voiceSwitch(): Switch = findViewById(R.id.voice_enabled)
+    private fun voiceButton(voice: Voice): RadioButton =
+        findViewById(if (voice == Voice.ANDREA) R.id.use_andrea else R.id.use_enrique)
 
     private fun button(id: Int): Button = findViewById(id)
     private fun text(id: Int): TextView = findViewById(id)

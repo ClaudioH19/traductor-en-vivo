@@ -12,8 +12,8 @@ android {
         applicationId = "app.traductorenvivo"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3-hito3"
+        versionCode = 4
+        versionName = "0.4-hito4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // x86_64 solo sirve para el emulador. Para un APK más liviano: -Pabis=arm64-v8a

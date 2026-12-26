@@ -1,6 +1,8 @@
 package app.traductorenvivo
 
+import android.content.ClipData
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Button
@@ -48,6 +50,17 @@ class Phone {
         check(!CaptureStore.status.blocked) { "Avisó de un bloqueo que no existe" }
     }
 
+    /** `dumpsys audio` muestra la lista de reproductores que Android está atenuando. */
+    fun isOriginalDucked() = DUCKED.containsMatchIn(shell("dumpsys audio"))
+
+    /** El reproductor emite [audio] como si fuera un video. */
+    fun playFile(audio: Uri, mode: String) = context.startActivity(
+        Intent().setClassName(PLAYER, "$PLAYER.PlayerActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra("modo", mode)
+            .apply { clipData = ClipData.newRawUri("audio", audio) },
+    )
+
     fun shell(command: String): String = device.executeShellCommand(command)
 
     fun waitUntil(what: String, seconds: Int, condition: () -> Boolean) {
@@ -61,6 +74,7 @@ class Phone {
     }
 
     companion object {
+        private val DUCKED = Regex("""uid:\s*\d+ piids:\s*\d+""")
         const val PLAYER = "app.traductorenvivo.reproductor"
 
         /** Los modelos pesan casi 400 MB: se prueban en una sola versión, o donde se pida. */
