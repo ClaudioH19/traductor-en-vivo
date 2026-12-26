@@ -2,7 +2,7 @@
 
 App Android que captura el audio de YouTube, lo traduce de inglés a español y lo reproduce con una voz en off, mientras el original sigue sonando bajito. Toda la inferencia ocurre en el teléfono.
 
-**Estado:** hitos 1 y 2 implementados, pendientes de validar en un teléfono real. Las casillas se marcan después de esas pruebas. En un Android emulado ya funcionan (ver [Simulación](#simulación)).
+**Estado:** hitos 1, 2 y 3 implementados, pendientes de validar en un teléfono real. Las casillas se marcan después de esas pruebas. En un Android emulado ya funcionan (ver [Simulación](#simulación)).
 
 ## Alcance del MVP
 
@@ -47,7 +47,7 @@ YouTube
 2. **sherpa-onnx como único motor.** Ejecuta VAD, Canary y Pocket TTS.
 3. **Un servicio en primer plano** es dueño de la captura y mantiene los modelos cargados. No se cargan por frase.
 4. **Hilos separados** para captura, transcripción y voz, unidos por colas con límite. La captura nunca espera a la inferencia.
-5. **Se traduce por frases cerradas**, no palabra por palabra.
+5. **Se traduce por frases cerradas**, no palabra por palabra. Una pausa de 0,25 s cierra la frase; desde los 8 s se busca un corte con más ganas. Se eligió midiendo: ver [`docs/benchmarks.md`](docs/benchmarks.md).
 6. **El original se atenúa, no se silencia.** Así no hacen falta ADB, Shizuku ni root.
 7. **Cada motor va detrás de una interfaz**, para poder cambiar de modelo sin tocar el resto:
 
@@ -102,6 +102,7 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 - Registrar `MediaProjection.Callback` y cerrar todo con orden en `onStop()`. El sistema o el usuario pueden cortar la proyección en cualquier momento, por ejemplo al bloquear la pantalla en versiones recientes.
 - Capturar `USAGE_MEDIA`, `USAGE_GAME` y `USAGE_UNKNOWN`.
 - Excluir el UID propio con `excludeUid()` para que la app no se escuche a sí misma.
+- Si Android reinicia su servicio de audio, la grabación queda inservible (código -6). La app la vuelve a abrir con el mismo consentimiento.
 - Una app que bloquea la captura entrega silencio, no un error. Hay que detectarlo y avisar al usuario.
 
 ### Atenuación
@@ -112,7 +113,14 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 - **Riesgo:** la copia capturada también podría llegar atenuada y empeorar la transcripción.
 - **Alternativa:** poner el volumen multimedia en 0 y reproducir la traducción por otro canal. En Android estándar la captura ocurre antes de ese volumen, pero hay que comprobarlo por fabricante. Siempre se debe restaurar el volumen original, incluso si la app falla.
 
+### Subtítulos sobre YouTube
+
+- Usan el permiso «Mostrar sobre otras apps» (`SYSTEM_ALERT_WINDOW`), que se concede a mano en Ajustes. Es opcional: sin él, los subtítulos salen en la app y en la notificación.
+- En versiones recientes Android puede bloquear ese permiso a las apps instaladas desde un APK. Se habilita en Ajustes › Apps › Traductor en vivo › ⋮ › «Permitir ajustes restringidos».
+
 ### Retraso acumulado
+
+Si la traducción no da abasto, esperan como máximo 15 s de audio: se descartan las frases más antiguas y el informe lo registra.
 
 El español suele ser más largo que el inglés. Si la cola crece, subir la velocidad de reproducción de a poco, hasta 1,25×. Si aun así no alcanza, descartar las frases más antiguas y registrarlo.
 
@@ -156,6 +164,8 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 
 **Criterio:** 10 minutos de YouTube sin cierres ni retraso creciente.
 
+**Cómo probarlo:** descargar los modelos, permitir los subtítulos sobre YouTube, tocar «Iniciar» y ver un video en inglés durante 10 minutos o más. Al tocar «Detener», la app muestra un informe con el retraso de cada minuto. «Compartir resultado» incluye además los subtítulos.
+
 ### 4. Voz en off
 
 - [ ] Conectar la cola con la voz y la atenuación.
@@ -174,7 +184,9 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 
 GitHub ejecuta la app en Android 10, 14 y 16 emulados con cada cambio (`.github/workflows/pruebas.yml`). El módulo `reproductor` hace de YouTube: emite un tono y se comporta como una app normal, una que se pausa o una que bloquea la captura.
 
-En Android 14, además descarga los modelos reales, traduce 5 frases y genera la voz.
+También reinicia el servicio de audio de Android para comprobar que la captura se retoma.
+
+En Android 14, además descarga los modelos reales, hace una medición corta y comprueba el recorrido completo: el reproductor emite un discurso en inglés y los subtítulos en español aparecen encima.
 
 Con un emulador o teléfono conectado se ejecuta igual: `./gradlew :app:connectedDebugAndroidTest`. Para incluir los modelos en otra versión de Android, agregar `-Pandroid.testInstrumentationRunnerArguments.modelos=si`.
 
@@ -184,7 +196,6 @@ Resultado en Android 11 emulado (26-12-2026):
 
 - Android atenuó el original y la copia capturada mantuvo su nivel (−0,2 y −0,6 dB).
 - La voz propia no quedó en la grabación.
-- Si el servicio de audio de Android se reinicia, la captura se detiene y no se retoma sola. Resolverlo antes del hito 3.
 
 ## Lo que falta comprobar
 
@@ -201,10 +212,10 @@ Resultado en Android 11 emulado (26-12-2026):
 ```
 app/src/main/java/.../
   ui/          pantalla principal y permisos
-  service/     servicio en primer plano y ciclo de vida
+  service/     servicio en primer plano, ciclo de vida y subtítulo flotante
   audio/       captura, resampleo, reproducción y foco
   engine/      interfaces y motores (Canary, Pocket TTS, planes B)
-  pipeline/    VAD, colas y control de retraso
+  pipeline/    VAD, colas, control de retraso e informe de la sesión
   models/      descarga y verificación
   bench/       medición de los modelos
 reproductor/   app que hace de YouTube en la simulación
@@ -215,7 +226,7 @@ docs/
 ## Privacidad y licencias
 
 - El código de este proyecto usa la [licencia MIT](LICENSE). Los modelos y las voces conservan la suya.
-- El audio se procesa en memoria. No se guarda ni se envía, salvo el WAV de depuración.
+- El audio se procesa en memoria. No se guarda ni se envía, salvo el WAV de depuración. Los subtítulos se borran al iniciar otra captura o cerrar la app.
 - La app descarga los modelos desde su origen; este repositorio no los incluye.
 - **Canary 180M Flash**, de NVIDIA: CC BY 4.0. Se usa la conversión int8 publicada por el autor de sherpa-onnx.
 - **Pocket TTS**, de Kyutai: CC BY 4.0. Se usa la exportación en español de [sunpebble/voices](https://huggingface.co/sunpebble/voices), con el codificador de voz de myned-ai/pocket-tts-greek. Sus condiciones prohíben clonar una voz sin consentimiento explícito.

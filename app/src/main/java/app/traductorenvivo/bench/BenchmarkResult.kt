@@ -1,5 +1,6 @@
 package app.traductorenvivo.bench
 
+import app.traductorenvivo.pipeline.PhraseSplitter
 import java.util.Locale
 
 /** Mediciones de una etapa. [latencies] es lo que espera el usuario por cada frase, en segundos. */
@@ -40,7 +41,7 @@ data class BenchmarkResult(
 
     /** Desde que la persona termina la frase hasta que empieza la voz, con ambos modelos a la vez. */
     val expectedDelaySeconds
-        get() = PAUSE_SECONDS + translatorTogether.meanLatency + synthesizerTogether.meanLatency
+        get() = PhraseSplitter.PAUSE_SECONDS + translatorTogether.meanLatency + synthesizerTogether.meanLatency
 
     fun toMarkdown(): String = buildString {
         appendLine("### $device")
@@ -71,8 +72,5 @@ data class BenchmarkResult(
     companion object {
         const val MAX_RTF = 0.8
         const val MAX_RAM_MB = 1536
-
-        /** Silencio que espera el VAD antes de dar por cerrada una frase. */
-        private const val PAUSE_SECONDS = 0.35
     }
 }

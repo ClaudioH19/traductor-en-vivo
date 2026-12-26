@@ -100,10 +100,10 @@ class Benchmark(
             for (start in speech.samples.indices step BLOCK) {
                 val count = minOf(BLOCK, speech.samples.size - start)
                 for (i in 0 until count) block[i] = speech.samples[start + i] / 32768f
-                splitter.accept(block, count) { phrases += it }
+                splitter.accept(block, count) { phrases += it.samples }
                 if (phrases.size >= maxPhrases) return phrases.take(maxPhrases)
             }
-            splitter.flush { phrases += it }
+            splitter.flush { phrases += it.samples }
         }
         return phrases
     }

@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import app.traductorenvivo.BuildConfig
 import app.traductorenvivo.R
@@ -27,10 +28,18 @@ import app.traductorenvivo.audio.PlaybackCapture
 import app.traductorenvivo.audio.SilenceWatch
 import app.traductorenvivo.audio.VoicePlayer
 import app.traductorenvivo.audio.Wav
+import app.traductorenvivo.bench.MemoryWatch
+import app.traductorenvivo.engine.CanaryTranslator
+import app.traductorenvivo.models.ModelCatalog
+import app.traductorenvivo.models.ModelStore
+import app.traductorenvivo.pipeline.LiveStats
+import app.traductorenvivo.pipeline.LiveTranslator
+import app.traductorenvivo.pipeline.PhraseSplitter
 import app.traductorenvivo.ui.MainActivity
+import java.time.LocalDate
 import java.util.concurrent.Executors
 
-/** Dueño de la captura. Sigue funcionando con la app en segundo plano. */
+/** Dueño de la captura y de la traducción. Sigue funcionando con la app en segundo plano. */
 class CaptureService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val storage = Executors.newSingleThreadExecutor { Thread(it, "archivos") }
@@ -63,7 +72,7 @@ class CaptureService : Service() {
             shownText = null
             startForeground(
                 NOTIFICATION_ID,
-                buildNotification("Abre YouTube y luego usa los botones de aquí"),
+                buildNotification(getString(R.string.open_youtube)),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
             )
             val projection = getSystemService(MediaProjectionManager::class.java)
@@ -73,10 +82,10 @@ class CaptureService : Service() {
                 )
             val newSession = Session(checkNotNull(projection) { "Android no entregó la proyección" })
             session = newSession
-            newSession.open()
             CaptureStore.update {
-                it.copy(running = true, levelDb = Level.FLOOR_DB, blocked = false, testSeconds = null)
+                CaptureStatus(running = true, live = newSession.initialLiveState, events = it.events)
             }
+            newSession.open()
             CaptureStore.log("Captura iniciada")
         } catch (e: RuntimeException) {
             // SecurityException, IllegalStateException y UnsupportedOperationException, según la causa.
@@ -96,7 +105,9 @@ class CaptureService : Service() {
         session = null
         mainHandler.removeCallbacksAndMessages(null)
         CaptureStore.update {
-            it.copy(running = false, levelDb = Level.FLOOR_DB, blocked = false, testSeconds = null)
+            it.copy(
+                running = false, levelDb = Level.FLOOR_DB, blocked = false, testSeconds = null, live = LiveState.OFF,
+            )
         }
     }
 
@@ -111,8 +122,13 @@ class CaptureService : Service() {
         private val audioManager = getSystemService(AudioManager::class.java)
         private val clip = resources.openRawResource(R.raw.voz_prueba).use { Wav.parse(it.readBytes()) }
         private val voice = VoicePlayer(audioManager, CaptureStore::log)
-        private val capture = PlaybackCapture(::onAudio) { error -> mainHandler.post { shutdown(error) } }
+        private val capture = PlaybackCapture(::onAudio, ::onResumed) { error -> mainHandler.post { shutdown(error) } }
         private val silenceWatch = SilenceWatch(limitSamples = 5 * Downsampler.OUTPUT_RATE)
+
+        private val overlay = CaptionOverlay(this@CaptureService)
+        private val stats = LiveStats(SystemClock.elapsedRealtime())
+        private val live = createTranslator()
+        val initialLiveState = if (live == null) LiveState.OFF else LiveState.LOADING
 
         @Volatile
         private var playerActive = false
@@ -134,8 +150,46 @@ class CaptureService : Service() {
             projection.registerCallback(projectionCallback, mainHandler)
             audioManager.registerAudioPlaybackCallback(playbackCallback, mainHandler)
             playerActive = audioManager.activePlaybackConfigurations.hasOriginal()
+            live?.start() ?: CaptureStore.log("Sin modelos: captura sin subtítulos")
             capture.start(projection)
             mainHandler.postDelayed(::refreshNotification, NOTIFICATION_PERIOD_MS)
+        }
+
+        private fun createTranslator(): LiveTranslator? {
+            val models = ModelStore.of(this@CaptureService)
+            if (!models.isReady) return null
+            return LiveTranslator(
+                openSplitter = { PhraseSplitter(models.file(ModelCatalog.VAD_PATH)) },
+                openTranslator = { CanaryTranslator(models.file(ModelCatalog.CANARY_DIRECTORY), TRANSLATOR_THREADS) },
+                listener = translatorListener,
+                clockMs = SystemClock::elapsedRealtime,
+            )
+        }
+
+        private val translatorListener
+            get() = object : LiveTranslator.Listener {
+                override fun onReady() {
+                    CaptureStore.update { if (it.running) it.copy(live = LiveState.ON) else it }
+                    CaptureStore.log("Traductor listo")
+                }
+
+                override fun onCaption(text: String, delayMs: Long) {
+                    stats.caption(SystemClock.elapsedRealtime(), delayMs, MemoryWatch.currentMb())
+                    CaptureStore.addCaption(text)
+                    mainHandler.post { if (session === this@Session && !CaptureStore.screenVisible) overlay.show(text) }
+                }
+
+                override fun onSkipped(seconds: Double) = stats.skipped(seconds)
+
+                override fun onFailure(error: Throwable) {
+                    Log.e("CaptureService", "Falló la traducción", error)
+                    mainHandler.post { if (session === this@Session) shutdown("Falló la traducción: ${error.message}") }
+                }
+            }
+
+        private fun onResumed() {
+            stats.interrupted()
+            CaptureStore.log("Android reinició el audio y la captura se retomó")
         }
 
         /** La voz propia usa USAGE_ASSISTANT, así que no se confunde con el original. */
@@ -165,6 +219,7 @@ class CaptureService : Service() {
 
         /** Hilo de captura: sin E/S ni esperas. */
         private fun onAudio(samples: FloatArray, count: Int) {
+            live?.accept(samples, count)
             val level = Level.of(samples, count)
             val active = playerActive
             val blocked = silenceWatch.isBlocked(level, count, active)
@@ -210,8 +265,11 @@ class CaptureService : Service() {
                 status.testSeconds != null -> "Prueba en curso. No cambies de app."
                 status.blocked -> getString(R.string.blocked)
                 status.report != null -> "Prueba lista. Toca aquí para ver el resultado."
+                status.live == LiveState.LOADING -> getString(R.string.loading_translator)
+                status.captions.isNotEmpty() -> status.captions.last()
+                status.live == LiveState.ON && playerActive -> getString(R.string.waiting_speech)
                 playerActive -> "Capturando audio"
-                else -> "Abre YouTube y luego usa los botones de aquí"
+                else -> getString(R.string.open_youtube)
             }
             if (text == shownText) return
             shownText = text
@@ -224,8 +282,13 @@ class CaptureService : Service() {
             if (test != null) CaptureStore.log("Prueba cancelada")
             test = null
             capture.stop()
+            live?.close()
+            overlay.hide()
             voice.close()
             projection.stop()
+            val device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${LocalDate.now()})"
+            val liveReport = stats.report(SystemClock.elapsedRealtime(), device) ?: return
+            CaptureStore.update { it.copy(report = listOfNotNull(it.report, liveReport).joinToString("\n\n")) }
         }
     }
 
@@ -278,6 +341,7 @@ class CaptureService : Service() {
         private const val CHANNEL_ID = "captura"
         private const val NOTIFICATION_ID = 1
         private const val NOTIFICATION_PERIOD_MS = 1_000L
+        private const val TRANSLATOR_THREADS = 2
 
         fun command(context: Context, action: String): Intent =
             Intent(context, CaptureService::class.java).setAction(action)

@@ -80,6 +80,25 @@ class CaptureFlowTest {
         controller.destroy()
     }
 
+    @Test fun `retoma la captura cuando Android reinicia el audio`() {
+        var opened = 0
+        ShadowAudioRecord.setSourceProvider { if (++opened == 1) DeadSource() else ToneSource() }
+        val context = RuntimeEnvironment.getApplication()
+        val start = CaptureService.startCommand(context, Activity.RESULT_OK, fakeConsent())
+        val controller = Robolectric.buildService(CaptureService::class.java, start).create().startCommand(0, 1)
+        waitUntil { CaptureStore.status.events.any { "se retomó" in it } }
+        waitUntil { CaptureStore.status.levelDb > -20f }
+        assertTrue(CaptureStore.status.running)
+        controller.destroy()
+        assertFalse(CaptureStore.status.running)
+    }
+
+    /** Lo que entrega una grabación abierta cuando muere el servicio de audio. */
+    private class DeadSource : ShadowAudioRecord.AudioRecordSource {
+        override fun readInShortArray(data: ShortArray, offset: Int, size: Int, isBlocking: Boolean) =
+            AudioRecord.ERROR_DEAD_OBJECT
+    }
+
     /** Tono de 764 Hz con amplitud 8000: -15,3 dBFS. */
     private class ToneSource : ShadowAudioRecord.AudioRecordSource {
         private var index = 0L

@@ -14,11 +14,15 @@ import kotlin.concurrent.thread
  *
  * [onBlock] se llama en el hilo de captura y debe volver enseguida. El arreglo se reutiliza:
  * quien quiera conservarlo tiene que copiarlo.
+ *
+ * Si Android reinicia su servicio de audio, vuelve a abrir la captura y llama a [onResumed].
  */
 class PlaybackCapture(
     private val onBlock: (samples: FloatArray, count: Int) -> Unit,
+    private val onResumed: () -> Unit,
     private val onError: (String) -> Unit,
 ) {
+    @Volatile
     private var record: AudioRecord? = null
     private var worker: Thread? = null
 
@@ -26,8 +30,15 @@ class PlaybackCapture(
     private var running = false
 
     /** Falla con una excepción si Android no permite crear la captura. */
-    @SuppressLint("MissingPermission") // MainActivity pide RECORD_AUDIO antes de iniciar el servicio.
     fun start(projection: MediaProjection) {
+        val audioRecord = open(projection)
+        record = audioRecord
+        running = true
+        worker = thread(name = "captura") { readLoop(projection, audioRecord) }
+    }
+
+    @SuppressLint("MissingPermission") // MainActivity pide RECORD_AUDIO antes de iniciar el servicio.
+    private fun open(projection: MediaProjection): AudioRecord {
         val config = AudioPlaybackCaptureConfiguration.Builder(projection)
             .apply { CAPTURED_USAGES.forEach(::addMatchingUsage) }
             .excludeUid(Process.myUid()) // la app no debe escucharse a sí misma
@@ -54,12 +65,11 @@ class PlaybackCapture(
             audioRecord.release()
             throw e
         }
-        record = audioRecord
-        running = true
-        worker = thread(name = "captura") { readLoop(audioRecord) }
+        return audioRecord
     }
 
-    private fun readLoop(audioRecord: AudioRecord) {
+    private fun readLoop(projection: MediaProjection, first: AudioRecord) {
+        var audioRecord = first
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val input = ShortArray(BLOCK_SHORTS)
         val output = FloatArray(BLOCK_SHORTS / 2 / Downsampler.FACTOR + 1)
@@ -68,22 +78,41 @@ class PlaybackCapture(
             val read = audioRecord.read(input, 0, input.size)
             if (!running) break
             if (read < 0) {
-                onError("La captura falló (código $read)")
-                break
+                audioRecord = reopen(projection, audioRecord) ?: break
+                continue
             }
             val count = downsampler.process(input, read, output)
             if (count > 0) onBlock(output, count)
         }
     }
 
+    /** Reintenta durante unos segundos. Devuelve null si no se pudo o si pidieron detener. */
+    private fun reopen(projection: MediaProjection, broken: AudioRecord): AudioRecord? {
+        broken.release()
+        var cause: Exception? = null
+        repeat(REOPEN_ATTEMPTS) {
+            Thread.sleep(REOPEN_WAIT_MS)
+            if (!running) return null
+            try {
+                return open(projection).also {
+                    record = it
+                    onResumed()
+                }
+            } catch (e: RuntimeException) {
+                cause = e // el servicio de audio todavía no vuelve
+            }
+        }
+        if (running) onError("La captura se cortó y no se pudo retomar: ${cause?.message}")
+        return null
+    }
+
     /** No llamar desde el hilo de captura. */
     fun stop() {
         running = false
-        val audioRecord = record ?: return
-        record = null
-        runCatching { audioRecord.stop() } // desbloquea read()
+        runCatching { record?.stop() } // desbloquea read()
         worker?.join(2_000)
-        audioRecord.release()
+        record?.release()
+        record = null
     }
 
     companion object {
@@ -95,5 +124,7 @@ class PlaybackCapture(
 
         /** 100 ms de audio estéreo. */
         private const val BLOCK_SHORTS = Downsampler.INPUT_RATE / 10 * 2
+        private const val REOPEN_ATTEMPTS = 20
+        private const val REOPEN_WAIT_MS = 500L
     }
 }

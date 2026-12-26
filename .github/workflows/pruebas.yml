@@ -67,7 +67,8 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb logcat -G 4M
             ./gradlew :app:connectedDebugAndroidTest
-            adb logcat -d -v raw -s Medicion:I > medicion.txt
+            adb logcat -d -v raw -s Medicion:I Subtitulos:I > medicion.txt
+            adb pull /data/local/tmp/subtitulos.png || true
 
       - name: Mostrar la medición en el resumen
         if: matrix.api == 34
@@ -78,6 +79,12 @@ jobs:
           text = open("medicion.txt").read()
           print("::notice title=Medición en el emulador::" + text.replace("%", "%25").replace("\n", "%0A"))
           PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.api == 34
+        with:
+          name: captura-de-pantalla
+          path: subtitulos.png
 
       - name: Mostrar los fallos en el resumen
         if: failure()

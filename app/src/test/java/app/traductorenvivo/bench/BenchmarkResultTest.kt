@@ -16,7 +16,7 @@ class BenchmarkResultTest {
     @Test fun `cumple el criterio`() {
         val result = result()
         assertEquals(emptyList<String>(), result.problems)
-        assertEquals(2.35, result.expectedDelaySeconds, 1e-9)
+        assertEquals(2.25, result.expectedDelaySeconds, 1e-9)
         assertTrue(result.toMarkdown().contains("| Etapa | 2,00 s | 0,40 | 1,00 s | 1,50 s | 1200 MB |"))
     }
 

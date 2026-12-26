@@ -53,6 +53,21 @@ La RAM de Pocket TTS depende de cuántos segundos de voz recibe como ejemplo. El
 | **5 s** | **594 MB** | **0,0 %** | **1,4 %** |
 | 3 s | 455 MB | 1,4 % | 1,4 % |
 
+### Corte de frases
+
+Se comparó sobre el mismo discurso, transcrito en inglés para ver dónde caen los cortes. Es una sola persona que habla pausado: con videos más rápidos puede cambiar.
+
+| Pausa que cierra | Máximo | Frases | Largo medio | Empiezan a medias |
+|---|---|---|---|---|
+| **0,25 s** | **8 s** | **53** | **5,1 s** | **3 %** |
+| 0,35 s | 8 s | 50 | 5,4 s | 8 % |
+| 0,50 s | 8 s | 48 | 5,7 s | 6 % |
+| 0,70 s | 8 s | 42 | 6,6 s | 14 % |
+| 0,35 s | 6 s | 58 | 4,7 s | 5 % |
+| 0,25 s | 12 s | 46 | 6,0 s | 2 % |
+
+Con 12 s de máximo se corta un poco mejor, pero hay frases de 15 s y el subtítulo llega demasiado tarde. Las mediciones de RTF en el servidor se hicieron con 0,35 s.
+
 ### Calidad de la traducción
 
 La traducción del discurso se entiende, con errores que conviene tener presentes para el hito 3:

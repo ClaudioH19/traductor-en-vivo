@@ -1,5 +1,6 @@
 package app.traductorenvivo.models
 
+import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -100,9 +101,11 @@ class ModelStore(private val root: File, private val files: List<ModelFile> = Mo
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 30_000
-        const val BUFFER_BYTES = 128 * 1024
-        const val SPACE_MARGIN = 100_000_000L
+    companion object {
+        fun of(context: Context) = ModelStore(File(context.noBackupFilesDir, "models"))
+
+        private const val TIMEOUT_MS = 30_000
+        private const val BUFFER_BYTES = 128 * 1024
+        private const val SPACE_MARGIN = 100_000_000L
     }
 }

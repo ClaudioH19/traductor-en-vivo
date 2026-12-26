@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.os.Bundle
 import kotlin.math.PI
 import kotlin.math.sin
@@ -13,9 +14,11 @@ import kotlin.math.sin
 /**
  * Reproduce un tono de 1 kHz como lo haría una app de video. El extra "modo" elige qué hace
  * cuando otra app pide atenuar: "normal" (lo atenúa Android), "pausa" o "bloqueo" (prohíbe la captura).
+ * Si recibe un archivo de audio en el ClipData, lo reproduce en vez del tono.
  */
 class PlayerActivity : Activity() {
-    private lateinit var track: AudioTrack
+    private var track: AudioTrack? = null
+    private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,7 +31,16 @@ class PlayerActivity : Activity() {
                 else AudioAttributes.ALLOW_CAPTURE_BY_ALL,
             )
             .build()
-        track = loopingTone(attributes)
+        intent.clipData?.getItemAt(0)?.uri?.let { uri ->
+            player = MediaPlayer().apply {
+                setAudioAttributes(attributes)
+                setDataSource(this@PlayerActivity, uri)
+                prepare()
+                start()
+            }
+            return
+        }
+        val track = loopingTone(attributes).also { this.track = it }
 
         val pauses = mode == "pausa"
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -62,7 +74,8 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
-        track.release()
+        track?.release()
+        player?.release()
         super.onDestroy()
     }
 

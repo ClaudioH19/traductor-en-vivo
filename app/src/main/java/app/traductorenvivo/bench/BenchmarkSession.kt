@@ -8,7 +8,7 @@ import app.traductorenvivo.audio.Wav
 import app.traductorenvivo.engine.PocketSynthesizer
 import app.traductorenvivo.models.ModelCatalog
 import app.traductorenvivo.models.ModelStore
-import java.io.File
+import app.traductorenvivo.service.CaptureStore
 import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +35,7 @@ data class BenchmarkState(
 /** Vive en el proceso, no en la pantalla: girar el teléfono no corta una medición de minutos. */
 class BenchmarkSession private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val store = ModelStore(File(context.noBackupFilesDir, "models"))
+    private val store = ModelStore.of(context)
     private val mutableState = MutableStateFlow(BenchmarkState(modelsReady = store.isReady))
     private var job: Job? = null
     private val player = VoicePlayer(context.getSystemService(AudioManager::class.java)) { message ->
@@ -54,6 +54,7 @@ class BenchmarkSession private constructor(private val context: Context) {
     }
 
     fun measure() = start("Preparando la medición") {
+        check(!CaptureStore.status.running) { "Detén la captura antes de medir: comparten el procesador y la memoria" }
         val result = Benchmark(context, store).run { step -> mutableState.update { it.copy(task = step) } }
         mutableState.update { it.copy(report = result.toMarkdown(), translations = result.translations) }
     }

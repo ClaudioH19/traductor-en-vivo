@@ -5,13 +5,24 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.io.File
 
+/** Frase cerrada, de 16 kHz. [trailingSamples] es el audio que pasó desde su final hasta detectarlo. */
+class Phrase(val samples: FloatArray, val trailingSamples: Int = 0)
+
 /** Corta el audio de 16 kHz en frases. No es seguro usarlo desde varios hilos. */
-class PhraseSplitter(model: File) : AutoCloseable {
+interface SpeechSplitter : AutoCloseable {
+    fun accept(samples: FloatArray, count: Int, onPhrase: (Phrase) -> Unit)
+
+    /** Entrega lo que quede pendiente al terminar el audio. */
+    fun flush(onPhrase: (Phrase) -> Unit)
+}
+
+/** Silero VAD. */
+class PhraseSplitter(model: File) : SpeechSplitter {
     private val vad = Vad(
         config = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
                 model = model.path,
-                minSilenceDuration = 0.35f,
+                minSilenceDuration = PAUSE_SECONDS,
                 minSpeechDuration = 0.25f,
                 windowSize = WINDOW,
                 // Pasado este largo el VAD busca una pausa con más ganas; no es un corte exacto.
@@ -21,34 +32,39 @@ class PhraseSplitter(model: File) : AutoCloseable {
     )
     private val window = FloatArray(WINDOW)
     private var filled = 0
+    private var received = 0L
 
-    fun accept(samples: FloatArray, count: Int = samples.size, onPhrase: (FloatArray) -> Unit) {
+    override fun accept(samples: FloatArray, count: Int, onPhrase: (Phrase) -> Unit) {
         for (i in 0 until count) {
             window[filled++] = samples[i]
             if (filled == WINDOW) {
                 filled = 0
+                received += WINDOW
                 vad.acceptWaveform(window)
                 drain(onPhrase)
             }
         }
     }
 
-    /** Entrega lo que quede pendiente al terminar el audio. */
-    fun flush(onPhrase: (FloatArray) -> Unit) {
+    override fun flush(onPhrase: (Phrase) -> Unit) {
         vad.flush()
         drain(onPhrase)
     }
 
-    private fun drain(onPhrase: (FloatArray) -> Unit) {
+    private fun drain(onPhrase: (Phrase) -> Unit) {
         while (!vad.empty()) {
-            onPhrase(vad.front().samples)
+            val segment = vad.front()
             vad.pop()
+            val trailing = received - (segment.start + segment.samples.size)
+            onPhrase(Phrase(segment.samples, trailing.coerceAtLeast(0).toInt()))
         }
     }
 
     override fun close() = vad.release()
 
-    private companion object {
-        const val WINDOW = 512
+    companion object {
+        /** Silencio que cierra una frase. Se eligió midiendo: ver docs/benchmarks.md. */
+        const val PAUSE_SECONDS = 0.25f
+        private const val WINDOW = 512
     }
 }
