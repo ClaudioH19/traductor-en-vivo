@@ -102,7 +102,7 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 - Registrar `MediaProjection.Callback` y cerrar todo con orden en `onStop()`. El sistema o el usuario pueden cortar la proyección en cualquier momento, por ejemplo al bloquear la pantalla en versiones recientes.
 - Capturar `USAGE_MEDIA`, `USAGE_GAME` y `USAGE_UNKNOWN`.
 - Excluir el UID propio con `excludeUid()` para que la app no se escuche a sí misma.
-- Si Android reinicia su servicio de audio, la grabación queda inservible (código -6). La app la vuelve a abrir con el mismo consentimiento.
+- Si Android reinicia su servicio de audio, la grabación queda inservible (código -6). La app la vuelve a abrir con el mismo consentimiento. Desde Android 11 eso exige que el servicio declare también el tipo `microphone`: sin él, Android no deja empezar a grabar con otra app en pantalla. El micrófono no se usa.
 - Una app que bloquea la captura entrega silencio, no un error. Hay que detectarlo y avisar al usuario.
 
 ### Atenuación

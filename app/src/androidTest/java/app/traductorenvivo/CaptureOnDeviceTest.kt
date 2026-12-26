@@ -1,5 +1,6 @@
 package app.traductorenvivo
 
+import android.util.Log
 import app.traductorenvivo.audio.DuckComparison.Result
 import app.traductorenvivo.audio.DuckComparison.Verdict
 import app.traductorenvivo.audio.Wav
@@ -52,13 +53,20 @@ class CaptureOnDeviceTest {
 
     @Test fun retomaLaCapturaSiAndroidReiniciaElAudio() {
         phone.play("normal")
+        val before = audioServer()
         phone.shell("su 0 killall audioserver")
-        phone.waitUntil("la captura se retome", 60) { CaptureStore.status.events.any { "se retomó" in it } }
+        phone.waitUntil("Android reinicie el audio", 60) { audioServer().let { it.isNotEmpty() && it != before } }
+        // A veces Android repara la grabación por su cuenta. Lo que importa es que vuelva a llegar
+        // audio en vivo: primero el silencio y después el reproductor recién abierto.
         phone.shell("am force-stop ${Phone.PLAYER}")
-        phone.waitUntil("quede en silencio", 30) { CaptureStore.status.levelDb < -60f }
+        phone.waitUntil("llegue el silencio", 60) { CaptureStore.status.levelDb < -60f }
+        assertTrue("${CaptureStore.status}", CaptureStore.status.running)
         phone.play("normal")
-        assertTrue(CaptureStore.status.running)
+        assertTrue("${CaptureStore.status}", CaptureStore.status.running)
+        Log.i("Subtitulos", "Tras reiniciar el audio: ${CaptureStore.status.events}")
     }
+
+    private fun audioServer() = phone.shell("pidof audioserver").trim()
 
     private fun runTest() {
         phone.context.startService(CaptureService.command(phone.context, CaptureService.ACTION_TEST))

@@ -73,7 +73,7 @@ class CaptureService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 buildNotification(getString(R.string.open_youtube)),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                foregroundType(),
             )
             val projection = getSystemService(MediaProjectionManager::class.java)
                 .getMediaProjection(
@@ -91,6 +91,16 @@ class CaptureService : Service() {
             // SecurityException, IllegalStateException y UnsupportedOperationException, según la causa.
             shutdown("No se pudo iniciar la captura: ${e.message}")
         }
+    }
+
+    /**
+     * Desde Android 11, sin el tipo «micrófono» no se puede volver a abrir la captura con otra app en
+     * pantalla. El micrófono no se usa nunca.
+     */
+    private fun foregroundType(): Int {
+        val projection = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) projection
+        else projection or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
     }
 
     private fun shutdown(reason: String) {
@@ -188,7 +198,7 @@ class CaptureService : Service() {
             }
 
         private fun onResumed() {
-            stats.interrupted()
+            stats.reopened()
             CaptureStore.log("Android reinició el audio y la captura se retomó")
         }
 

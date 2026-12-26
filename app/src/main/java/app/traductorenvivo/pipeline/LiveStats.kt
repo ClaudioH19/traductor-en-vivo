@@ -8,7 +8,7 @@ class LiveStats(private val startMs: Long) {
 
     private val captions = ArrayList<Caption>()
     private var skippedSeconds = 0.0
-    private var interruptions = 0
+    private var reopenings = 0
     private var peakRamMb = 0
 
     @Synchronized
@@ -23,8 +23,8 @@ class LiveStats(private val startMs: Long) {
     }
 
     @Synchronized
-    fun interrupted() {
-        interruptions++
+    fun reopened() {
+        reopenings++
     }
 
     /** Informe para compartir, o null si no hubo subtítulos. */
@@ -49,7 +49,7 @@ class LiveStats(private val startMs: Long) {
             - Duración: ${number(minutes)} min, ${captions.size} frases
             - Retraso medio: ${number(delays.average())} s; el peor: ${number(delays.max())} s
             - Retraso en cada minuto con voz: $byMinute
-            - Interrupciones de audio superadas: $interruptions
+            - Veces que hubo que reabrir la captura: $reopenings
             - RAM máxima: $peakRamMb MB
         """.trimIndent()
     }

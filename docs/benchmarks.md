@@ -53,6 +53,10 @@ La RAM de Pocket TTS depende de cuántos segundos de voz recibe como ejemplo. El
 | **5 s** | **594 MB** | **0,0 %** | **1,4 %** |
 | 3 s | 455 MB | 1,4 % | 1,4 % |
 
+### Sesión larga
+
+El código de la app, con los modelos reales y el mismo discurso repetido, recibió audio en tiempo real en el servidor durante 11,1 minutos: 104 frases, 1,0 s de retraso medio, 2,4 s el peor, 679 MB de RAM y ningún audio saltado. El retraso medio de cada minuto se mantuvo entre 0,7 y 1,5 s. Solo incluye subtítulos, sin voz.
+
 ### Corte de frases
 
 Se comparó sobre el mismo discurso, transcrito en inglés para ver dónde caen los cortes. Es una sola persona que habla pausado: con videos más rápidos puede cambiar.
