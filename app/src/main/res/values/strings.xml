@@ -19,4 +19,15 @@
     <string name="consent_denied">No aceptaste la captura, así que no se inició.</string>
     <string name="no_player">No hay una app para abrir archivos WAV. La grabación está en Descargas/TraductorEnVivo.</string>
     <string name="channel_name">Captura en curso</string>
+    <string name="open_benchmark">Hito 2: medir los modelos</string>
+    <string name="benchmark_title">Medir los modelos</string>
+    <string name="benchmark_intro">Mide qué tan rápido traduce y habla este teléfono, sin internet y sin YouTube. Usa un discurso en inglés de 5 minutos.\n\nPara un resultado confiable, cierra otras apps, conecta el cargador y no cambies de pantalla.</string>
+    <string name="download_models">Descargar modelos (%1$d MB)</string>
+    <string name="measure">Medir (varios minutos)</string>
+    <string name="cancel">Cancelar</string>
+    <string name="voices_title">Elige la voz que prefieras</string>
+    <string name="voice_andrea">Andrea</string>
+    <string name="voice_enrique">Enrique</string>
+    <string name="translations_title">Traducción del discurso</string>
+    <string name="credits">Modelos: Canary 180M Flash (NVIDIA) y Pocket TTS (Kyutai), con licencia CC BY 4.0. Voces: Unmute Voice Donation Project (CC0).</string>
 </resources>

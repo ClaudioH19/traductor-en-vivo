@@ -65,7 +65,19 @@ jobs:
           ram-size: 4096M
           script: |
             adb shell settings put global hide_error_dialogs 1
+            adb logcat -G 4M
             ./gradlew :app:connectedDebugAndroidTest
+            adb logcat -d -v raw -s Medicion:I > medicion.txt
+
+      - name: Mostrar la medición en el resumen
+        if: matrix.api == 34
+        run: |
+          echo "Tiempos del emulador: no valen como resultado." | tee -a "$GITHUB_STEP_SUMMARY"
+          cat medicion.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          text = open("medicion.txt").read()
+          print("::notice title=Medición en el emulador::" + text.replace("%", "%25").replace("\n", "%0A"))
+          PY
 
       - name: Mostrar los fallos en el resumen
         if: failure()

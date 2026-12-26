@@ -2,7 +2,7 @@
 
 App Android que captura el audio de YouTube, lo traduce de inglés a español y lo reproduce con una voz en off, mientras el original sigue sonando bajito. Toda la inferencia ocurre en el teléfono.
 
-**Estado:** hito 1 implementado, pendiente de validar en un teléfono real. Las casillas se marcan después de esa prueba. En un Android emulado ya funciona (ver [Simulación](#simulación)).
+**Estado:** hitos 1 y 2 implementados, pendientes de validar en un teléfono real. Las casillas se marcan después de esas pruebas. En un Android emulado ya funcionan (ver [Simulación](#simulación)).
 
 ## Alcance del MVP
 
@@ -52,15 +52,15 @@ YouTube
 7. **Cada motor va detrás de una interfaz**, para poder cambiar de modelo sin tocar el resto:
 
 ```kotlin
-interface SpeechTranslator {
-    /** Recibe PCM de 16 kHz mono y devuelve texto en español. */
+interface SpeechTranslator : AutoCloseable {
+    /** Recibe PCM de 16 kHz mono y devuelve texto en español, vacío si no hay habla. */
     suspend fun translate(samples: FloatArray): String
 }
 
-interface SpeechSynthesizer {
+interface SpeechSynthesizer : AutoCloseable {
     val sampleRate: Int
     /** Entrega audio por bloques a medida que se genera. */
-    fun synthesize(text: String, speed: Float = 1.0f): Flow<FloatArray>
+    fun synthesize(text: String): Flow<FloatArray>
 }
 ```
 
@@ -70,9 +70,15 @@ interface SpeechSynthesizer {
 
 | Función | Modelo | Descarga | RAM máxima |
 |---|---|---|---|
-| Detectar frases | Silero VAD | 2 MB | < 10 MB |
-| Voz EN → texto ES | Canary 180M Flash | 273 MB | ~780 MB |
-| Texto → voz ES | Pocket TTS, español, 6 capas, int8 | ~165 MB | 300–500 MB (**estimación, sin medir**) |
+| Detectar frases | Silero VAD | 0,6 MB | < 10 MB |
+| Voz EN → texto ES | Canary 180M Flash, int8 | 207 MB | ~470 MB en un servidor |
+| Texto → voz ES | Pocket TTS, español, 6 capas, int8 | 166 MB | ~600 MB en un servidor |
+
+Las direcciones, versiones y sumas SHA-256 exactas están en `ModelCatalog.kt`. Con el discurso de medición, la descarga total es de 384 MB. Las mediciones están en [`docs/benchmarks.md`](docs/benchmarks.md).
+
+- **sherpa-onnx 2.0.4:** las voces en español de Pocket TTS necesitan esa versión. El Pocket TTS que publica sherpa-onnx es solo en inglés.
+- **Voz de referencia de 5 s:** con los 10 s completos, Pocket TTS usa cerca del doble de RAM y no se entiende mejor.
+- **Pocket TTS no permite cambiar la velocidad al generar.** Se hará al reproducir.
 
 ### Plan B (si Canary es lento o traduce mal)
 
@@ -85,7 +91,7 @@ Si Moonshine se usa, conviene hacerlo a través de sherpa-onnx: su AAR propia tr
 
 ### Voz de respaldo
 
-Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voces.
+Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voces. **Por resolver si hiciera falta:** sherpa-onnx 2.x ya no incluye el componente que convierte el texto en fonemas para Piper (espeak-ng), así que habría que aportarlo aparte.
 
 ## Detalles de Android
 
@@ -108,11 +114,11 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 
 ### Retraso acumulado
 
-El español suele ser más largo que el inglés. Si la cola crece, subir la velocidad de la voz de a poco, hasta 1,25×. Si aun así no alcanza, descartar las frases más antiguas y registrarlo.
+El español suele ser más largo que el inglés. Si la cola crece, subir la velocidad de reproducción de a poco, hasta 1,25×. Si aun así no alcanza, descartar las frases más antiguas y registrarlo.
 
 ## Hitos
 
-Cada hito debe cumplir su criterio en un teléfono real antes de pasar al siguiente. El emulador no sirve para validar audio ni rendimiento.
+Cada hito debe cumplir su criterio en un teléfono real. El emulador no sirve para validar audio ni rendimiento. El hito 2 se adelantó a la validación del 1 porque no depende de la captura; el 4 sí depende de cómo reaccione YouTube.
 
 ### 1. Captura y atenuación, sin IA
 
@@ -140,6 +146,8 @@ Cada hito debe cumplir su criterio en un teléfono real antes de pasar al siguie
 
 RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más rápido que el tiempo real.
 
+**Cómo probarlo:** en la app, tocar «Hito 2: medir los modelos», descargar los modelos y tocar «Medir». Conviene cerrar otras apps, conectar el cargador y no cambiar de pantalla. «Compartir resultado» entrega el texto para `docs/benchmarks.md`.
+
 ### 3. Subtítulos en vivo
 
 - [ ] Unir captura, VAD y traducción.
@@ -166,7 +174,9 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 
 GitHub ejecuta la app en Android 10, 14 y 16 emulados con cada cambio (`.github/workflows/pruebas.yml`). El módulo `reproductor` hace de YouTube: emite un tono y se comporta como una app normal, una que se pausa o una que bloquea la captura.
 
-Con un emulador o teléfono conectado se ejecuta igual: `./gradlew :app:connectedDebugAndroidTest`.
+En Android 14, además descarga los modelos reales, traduce 5 frases y genera la voz.
+
+Con un emulador o teléfono conectado se ejecuta igual: `./gradlew :app:connectedDebugAndroidTest`. Para incluir los modelos en otra versión de Android, agregar `-Pandroid.testInstrumentationRunnerArguments.modelos=si`.
 
 Sirve para detectar errores en permisos, captura y foco. **No cumple el criterio de ningún hito**: no usa YouTube ni mide la calidad del audio o el rendimiento real.
 
@@ -183,9 +193,8 @@ Resultado en Android 11 emulado (26-12-2026):
 | ¿YouTube baja el volumen o se pausa? | Hito 1 |
 | ¿La atenuación afecta el audio capturado? En el emulador, no | Hito 1, en un teléfono |
 | Velocidad de Canary en un teléfono: no encontramos mediciones | Hito 2 |
-| RAM real de Pocket TTS | Hito 2 |
+| RAM real de ambos modelos en un teléfono (en un servidor, 1,1 GB) | Hito 2 |
 | Calidad de Canary con música, ruido o varias voces | Hitos 2 y 3 |
-| Nombres exactos de los paquetes de modelos y versión de sherpa-onnx compatible | Hito 2 |
 
 ## Estructura sugerida
 
@@ -197,6 +206,7 @@ app/src/main/java/.../
   engine/      interfaces y motores (Canary, Pocket TTS, planes B)
   pipeline/    VAD, colas y control de retraso
   models/      descarga y verificación
+  bench/       medición de los modelos
 reproductor/   app que hace de YouTube en la simulación
 docs/
   benchmarks.md
@@ -206,8 +216,11 @@ docs/
 
 - El código de este proyecto usa la [licencia MIT](LICENSE). Los modelos y las voces conservan la suya.
 - El audio se procesa en memoria. No se guarda ni se envía, salvo el WAV de depuración.
-- Los pesos de Pocket TTS usan CC BY 4.0: hay que dar crédito a Kyutai. Sus condiciones prohíben clonar una voz sin consentimiento explícito.
-- Cada voz predefinida tiene su propia licencia.
+- La app descarga los modelos desde su origen; este repositorio no los incluye.
+- **Canary 180M Flash**, de NVIDIA: CC BY 4.0. Se usa la conversión int8 publicada por el autor de sherpa-onnx.
+- **Pocket TTS**, de Kyutai: CC BY 4.0. Se usa la exportación en español de [sunpebble/voices](https://huggingface.co/sunpebble/voices), con el codificador de voz de myned-ai/pocket-tts-greek. Sus condiciones prohíben clonar una voz sin consentimiento explícito.
+- **Voces Andrea y Enrique:** CC0, del Unmute Voice Donation Project.
+- **Discurso de medición:** mensaje de Barack Obama a estudiantes de Estados Unidos (2009). Solo se usa para medir y no se redistribuye.
 - Foxlet Translate es MIT; Bergamot y los modelos de Mozilla son MPL-2.0.
 - Antes de publicar, revisar la licencia de cada modelo y voz que se incluya.
 
@@ -225,7 +238,7 @@ docs/
 
 ## Instrucciones para Claude Code
 
-1. Trabajar un hito a la vez, empezando por el 1. No agregar modelos hasta que se cumpla su criterio.
+1. Trabajar un hito a la vez. Un hito implementado no está cumplido hasta validarlo en un teléfono.
 2. Antes de usar una API de sherpa-onnx, comprobarla en la versión instalada. No suponer nombres de clases ni de archivos.
 3. No presentar como verificado algo que solo compiló. Pedir la prueba en el teléfono e indicar qué revisar.
 4. Mantener la inferencia fuera del hilo principal y de los hilos de audio.

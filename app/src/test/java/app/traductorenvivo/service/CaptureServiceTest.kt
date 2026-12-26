@@ -2,9 +2,11 @@ package app.traductorenvivo.service
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Looper
 import android.view.View
 import android.widget.Button
 import app.traductorenvivo.R
+import app.traductorenvivo.ui.BenchmarkActivity
 import app.traductorenvivo.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +52,13 @@ class CaptureServiceTest {
         assertEquals("Iniciar captura", activity.findViewById<Button>(R.id.toggle).text.toString())
         assertFalse(activity.findViewById<View>(R.id.run_test).isEnabled)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.result_section).visibility)
+    }
+
+    @Test fun `la pantalla de medicion parte ofreciendo la descarga`() {
+        val activity = Robolectric.buildActivity(BenchmarkActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Descargar modelos (384 MB)", activity.findViewById<Button>(R.id.main_action).text.toString())
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.voice_section).visibility)
     }
 
     @Test fun `el consentimiento viaja completo al servicio`() {

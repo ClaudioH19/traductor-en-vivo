@@ -36,6 +36,9 @@ class MainActivity : Activity() {
         button(R.id.run_test).setOnClickListener { send(CaptureService.ACTION_TEST) }
         button(R.id.open_recording).setOnClickListener { openRecording() }
         button(R.id.share_report).setOnClickListener { shareReport() }
+        button(R.id.open_benchmark).setOnClickListener {
+            startActivity(Intent(this, BenchmarkActivity::class.java))
+        }
     }
 
     override fun onStart() {

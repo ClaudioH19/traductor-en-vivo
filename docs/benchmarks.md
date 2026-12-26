@@ -1,0 +1,50 @@
+# Mediciones de los modelos
+
+Criterio del hito 2: con Canary y Pocket TTS trabajando a la vez, cada uno con un RTF menor que 0,8 y la RAM total bajo 1,5 GB. **Solo cuentan los teléfonos reales.**
+
+RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 es más rápido que el tiempo real.
+
+## Teléfonos
+
+Todavía no hay resultados.
+
+Para agregar uno: abrir la app, tocar **Hito 2: medir los modelos**, descargar los modelos, tocar **Medir** y pegar aquí el texto de **Compartir resultado**.
+
+## Qué hace la medición
+
+1. Corta en frases un discurso en inglés de 5 min 34 s.
+2. Traduce todas las frases con Canary.
+3. Genera la voz de 15 frases con Pocket TTS.
+4. Repite con los dos modelos a la vez y sin pausas. Es más exigente que el uso real, donde las frases llegan de a una.
+
+La espera de Canary es lo que tarda en traducir una frase completa. La de Pocket TTS es lo que tarda en entregar el primer trozo de voz. Los tiempos de carga incluyen preparar la voz. La RAM es la de todo el proceso, muestreada cada 50 ms.
+
+Cada modelo usa 2 hilos. Pocket TTS usa la voz Andrea con 5 s de referencia y 2 pasos.
+
+## Referencia en un servidor (no cumple ningún criterio)
+
+Xeon de 2,3 GHz con 4 núcleos, sherpa-onnx 2.0.4 desde Python, 26-12-2026. Sirvió para elegir la configuración antes de llevarla a la app.
+
+| Ambos a la vez | RTF | Espera media | Peor espera | RAM máxima |
+|---|---|---|---|---|
+| Canary | 0,15 | 0,81 s | 1,80 s | 1141 MB |
+| Pocket TTS | 0,19 | 0,62 s | 1,35 s | (la misma) |
+
+### Duración de la voz de referencia
+
+La RAM de Pocket TTS depende de cuántos segundos de voz recibe como ejemplo. El error compara el texto original con lo que Canary entiende al escuchar la voz generada, en 6 frases y con 2 pasos.
+
+| Referencia | RAM de Pocket TTS | Error con Andrea | Error con Enrique |
+|---|---|---|---|
+| 10 s | 1176 MB | 0,0 % | 0,0 % |
+| **5 s** | **594 MB** | **0,0 %** | **1,4 %** |
+| 3 s | 455 MB | 1,4 % | 1,4 % |
+
+### Calidad de la traducción
+
+La traducción del discurso se entiende, con errores que conviene tener presentes para el hito 3:
+
+- Mezcla «tú» y «usted» entre frases, porque cada una se traduce sin ver las anteriores.
+- Algunas frases salen literales: «Solo un año más para ir».
+- A veces el corte cae en mitad de una oración y la continuación pierde sentido.
+- La frase más larga duró 11,9 s: el máximo de 8 s es una preferencia del detector, no un corte exacto.

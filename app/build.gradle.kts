@@ -15,6 +15,9 @@ android {
         versionCode = 1
         versionName = "0.1-hito1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // x86_64 solo sirve para el emulador. Para un APK más liviano: -Pabis=arm64-v8a
+        ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,x86_64").split(",") }
     }
 
     signingConfigs {
@@ -35,13 +38,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Interfaces de sherpa-onnx para C y C++: la app solo usa la de Kotlin.
+    packaging { jniLibs.excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") }
+
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation("com.k2fsa.sherpa:sherpa-onnx:2.0.4@aar")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.18.1")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
