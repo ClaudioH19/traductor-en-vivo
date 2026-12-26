@@ -1,5 +1,6 @@
 package app.traductorenvivo.pipeline
 
+import app.traductorenvivo.audio.SilenceTrimmer
 import app.traductorenvivo.audio.VoiceSink
 import app.traductorenvivo.engine.SpeechSynthesizer
 import java.util.concurrent.atomic.AtomicInteger
@@ -82,16 +83,20 @@ class VoiceOver(
         listener.onVoiceReady()
         while (true) {
             val line = lines.take()
+            val trimmer = SilenceTrimmer(synthesizer.sampleRate)
             var first = true
-            synthesizer.synthesize(line.text).collect { samples ->
-                audio.send(Chunk(line, samples, synthesizer.sampleRate, first))
+            suspend fun send(samples: FloatArray) {
+                val trimmed = trimmer.trim(samples)
+                if (trimmed.isEmpty()) return
+                audio.send(Chunk(line, trimmed, synthesizer.sampleRate, first))
                 first = false
             }
-            // Pausa entre frases. También empuja el final fuera del búfer de Android.
+            synthesizer.synthesize(line.text).collect(::send)
             if (first) {
                 waitingMs.addAndGet(-line.estimatedMs) // no produjo audio
             } else {
-                audio.send(Chunk(line, FloatArray(synthesizer.sampleRate / 5), synthesizer.sampleRate, false))
+                // Completa la pausa entre frases. También empuja el final fuera del búfer de Android.
+                send(FloatArray(synthesizer.sampleRate * SilenceTrimmer.MAX_MS / 1_000))
             }
         }
     }
