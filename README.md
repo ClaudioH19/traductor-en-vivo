@@ -47,7 +47,7 @@ YouTube
 2. **sherpa-onnx como único motor.** Ejecuta VAD, Canary y Pocket TTS.
 3. **Un servicio en primer plano** es dueño de la captura y mantiene los modelos cargados. No se cargan por frase.
 4. **Hilos separados** para captura, transcripción y voz, unidos por colas con límite. La captura nunca espera a la inferencia.
-5. **Se traduce por frases cerradas**, no palabra por palabra. Una pausa de 0,25 s cierra la frase; desde los 8 s se busca un corte con más ganas. Se eligió midiendo: ver [`docs/benchmarks.md`](docs/benchmarks.md).
+5. **Se traduce por frases cerradas**, no palabra por palabra. Una pausa de 0,25 s cierra la frase; desde los 4 s se aceptan pausas más breves. Se eligió midiendo: ver [`docs/benchmarks.md`](docs/benchmarks.md).
 6. **El original se atenúa, no se silencia.** Así no hacen falta ADB, Shizuku ni root.
 7. **Cada motor va detrás de una interfaz**, para poder cambiar de modelo sin tocar el resto:
 
@@ -78,7 +78,8 @@ Las direcciones, versiones y sumas SHA-256 exactas están en `ModelCatalog.kt`. 
 
 - **sherpa-onnx 2.0.4:** las voces en español de Pocket TTS necesitan esa versión. El Pocket TTS que publica sherpa-onnx es solo en inglés.
 - **Voz de referencia de 5 s:** con los 10 s completos, Pocket TTS usa cerca del doble de RAM y no se entiende mejor.
-- **Pocket TTS no permite cambiar la velocidad al generar.** Se hará al reproducir.
+- **Pocket TTS no permite cambiar la velocidad al generar.** Se hace al reproducir.
+- **Pocket TTS lee mal las cifras, las siglas y los símbolos.** `SpokenText.kt` los escribe con palabras antes de generar la voz: «25 %» pasa a «veinticinco por ciento». Los subtítulos no cambian.
 
 ### Plan B (si Canary es lento o traduce mal)
 
@@ -111,7 +112,9 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 - Reproducir la traducción con `USAGE_ASSISTANT`.
 - **Riesgo:** YouTube podría pausarse en vez de bajar el volumen.
 - **Riesgo:** la copia capturada también podría llegar atenuada y empeorar la transcripción.
-- **Alternativa:** poner el volumen multimedia en 0 y reproducir la traducción por otro canal. En Android estándar la captura ocurre antes de ese volumen, pero hay que comprobarlo por fabricante. Siempre se debe restaurar el volumen original, incluso si la app falla.
+- **Alternativa:** si el original se pausa al pedir el foco, la app lo suelta y, por el resto de la sesión, baja a la mitad el volumen multimedia mientras habla. La voz sale por el canal de alarmas, con su propio volumen. Se baja a la mitad y no a 0, porque el original debe seguir oyéndose.
+- En Android estándar la captura ocurre antes del volumen multimedia, así que bajarlo no debería afectarla. Hay que comprobarlo por fabricante.
+- El volumen original se guarda antes de bajarlo. Si la app se cierra de golpe, se repone al volver a abrirla. Si el usuario lo mueve entretanto, se respeta.
 
 ### Subtítulos sobre YouTube
 
@@ -122,7 +125,9 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 
 Si la traducción no da abasto, esperan como máximo 15 s de audio: se descartan las frases más antiguas y el informe lo registra.
 
-El español suele ser más largo que el inglés. Si la cola crece, subir la velocidad de reproducción de a poco, hasta 1,25×. Si aun así no alcanza, descartar las frases más antiguas y registrarlo.
+El español suele ser más largo que el inglés: con el discurso de medición, la voz dura 1,1 veces el original. Si la frase ya se atrasó o hay otras esperando, la voz acelera de a poco, hasta 1,25×. Si aun así no alcanza, se descartan las frases más antiguas (esperan como máximo unos 6 s de voz) y el informe lo registra.
+
+**Límite de este diseño:** con alguien que habla sin pausas, una frase corta después de una larga tiene que esperar a que termine la voz anterior. La meta de 2 s se puede cumplir en promedio, no en todas las frases.
 
 ## Hitos
 
@@ -160,7 +165,7 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 
 - [ ] Unir captura, VAD y traducción.
 - [ ] Mostrar el texto en español en la app; la ventana flotante es opcional.
-- [ ] Ajustar el corte de frases. Partir con un máximo de 8 s por segmento.
+- [ ] Ajustar el corte de frases. Se partió con un máximo de 8 s por segmento y quedó en 4 s: ver [docs/benchmarks.md](docs/benchmarks.md).
 
 **Criterio:** 10 minutos de YouTube sin cierres ni retraso creciente.
 
@@ -174,6 +179,8 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 
 **Criterio:** se cumplen todos los objetivos medibles.
 
+**Cómo probarlo:** elegir la voz, tocar «Iniciar», ver un video en inglés durante 30 minutos sin cargador y tocar «Detener». El informe dice si se cumplió el criterio e incluye el retraso de la voz, la batería y la temperatura.
+
 ### 5. Versión 2
 
 - [ ] Clonación de voz opcional, solo con consentimiento de la persona.
@@ -186,7 +193,7 @@ GitHub ejecuta la app en Android 10, 14 y 16 emulados con cada cambio (`.github/
 
 También reinicia el servicio de audio de Android para comprobar que la captura se retoma.
 
-En Android 14, además descarga los modelos reales, hace una medición corta y comprueba el recorrido completo: el reproductor emite un discurso en inglés y los subtítulos en español aparecen encima.
+En Android 14, además descarga los modelos reales, hace una medición corta y comprueba el recorrido completo: el reproductor emite un discurso en inglés y los subtítulos en español aparecen encima, con la voz. Repite el recorrido con un reproductor que se pausa, para comprobar que la app lo hace seguir y repone el volumen.
 
 Con un emulador o teléfono conectado se ejecuta igual: `./gradlew :app:connectedDebugAndroidTest`. Para incluir los modelos en otra versión de Android, agregar `-Pandroid.testInstrumentationRunnerArguments.modelos=si`.
 
@@ -201,7 +208,9 @@ Resultado en Android 11 emulado (26-12-2026):
 
 | Duda | Dónde se resuelve |
 |---|---|
-| ¿YouTube baja el volumen o se pausa? | Hito 1 |
+| ¿YouTube baja el volumen o se pausa? La app resuelve los dos casos, pero falta verlo | Hito 1 |
+| ¿Se cumplen los 2 s de la voz en un teléfono? | Hito 4 |
+| ¿Se entiende la voz a 1,25× y con personas que hablan rápido? | Hito 4 |
 | ¿La atenuación afecta el audio capturado? En el emulador, no | Hito 1, en un teléfono |
 | Velocidad de Canary en un teléfono: no encontramos mediciones | Hito 2 |
 | RAM real de ambos modelos en un teléfono (en un servidor, 1,1 GB) | Hito 2 |

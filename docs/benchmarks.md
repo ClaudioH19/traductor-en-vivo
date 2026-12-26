@@ -61,6 +61,8 @@ El código de la app, con los modelos reales y el mismo discurso repetido, recib
 
 Se comparó sobre el mismo discurso, transcrito en inglés para ver dónde caen los cortes. Es una sola persona que habla pausado: con videos más rápidos puede cambiar.
 
+Para los subtítulos se eligió 0,25 s de pausa y 8 s de máximo. Al agregar la voz se bajó a 4 s: ver la tabla siguiente.
+
 | Pausa que cierra | Máximo | Frases | Largo medio | Empiezan a medias |
 |---|---|---|---|---|
 | **0,25 s** | **8 s** | **53** | **5,1 s** | **3 %** |
@@ -71,6 +73,18 @@ Se comparó sobre el mismo discurso, transcrito en inglés para ver dónde caen 
 | 0,25 s | 12 s | 46 | 6,0 s | 2 % |
 
 Con 12 s de máximo se corta un poco mejor, pero hay frases de 15 s y el subtítulo llega demasiado tarde. Las mediciones de RTF en el servidor se hicieron con 0,35 s.
+
+### Largo de frase y retraso de la voz
+
+Una frase no puede empezar a oírse hasta que termine la anterior, así que las frases largas atrasan a las que siguen. Es una simulación con los tiempos medidos en el servidor para cada frase, y con esos tiempos duplicados para imitar un equipo más lento. Incluye el control de velocidad de la app.
+
+| Máximo | Frases | Retraso medio | Peor | Con el doble de tiempo: medio | Peor |
+|---|---|---|---|---|---|
+| 8 s | 53 | 3,7 s | 9,7 s | 5,1 s | 11,9 s |
+| 5,5 s | 58 | 2,9 s | 9,8 s | 4,0 s | 10,9 s |
+| **4 s** | **64** | **2,5 s** | **6,5 s** | **3,6 s** | **8,3 s** |
+
+Se compararon las traducciones en los tramos donde cambia el corte. Con 4 s la proporción de frases que empiezan a medias no cambia (7 %). Algunas quedan mejor y otras pierden el final.
 
 ### Calidad de la traducción
 
