@@ -189,6 +189,7 @@ docs/
 
 ## Privacidad y licencias
 
+- El código de este proyecto usa la [licencia MIT](LICENSE). Los modelos y las voces conservan la suya.
 - El audio se procesa en memoria. No se guarda ni se envía, salvo el WAV de depuración.
 - Los pesos de Pocket TTS usan CC BY 4.0: hay que dar crédito a Kyutai. Sus condiciones prohíben clonar una voz sin consentimiento explícito.
 - Cada voz predefinida tiene su propia licencia.
