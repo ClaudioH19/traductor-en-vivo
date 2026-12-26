@@ -1,0 +1,6 @@
+<resources>
+    <color name="accent">#1B5E8C</color>
+    <color name="accent_icon">#1B5E8C</color>
+    <color name="background">#FAFBFC</color>
+    <color name="warning">#A33B00</color>
+</resources>

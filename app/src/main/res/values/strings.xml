@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Traductor en vivo</string>
+    <string name="milestone">Hito 1: captura y atenuación, sin traducción</string>
+    <string name="start">Iniciar captura</string>
+    <string name="stop">Detener</string>
+    <string name="test_voice">Voz de prueba</string>
+    <string name="run_test">Prueba 30 s</string>
+    <string name="open_recording">Escuchar la grabación</string>
+    <string name="share_report">Compartir resultado</string>
+    <string name="level_title">Nivel capturado</string>
+    <string name="level_value">%1$.0f dBFS</string>
+    <string name="level_none">Sin captura</string>
+    <string name="result_title">Resultado de la prueba</string>
+    <string name="events_title">Registro</string>
+    <string name="how_to">1. Toca «Iniciar captura» y acepta el permiso.\n2. Abre YouTube y reproduce un video.\n3. Baja la notificación, ábrela y toca «Prueba 30 s».\n\nNo vuelvas a esta pantalla durante la prueba: YouTube puede pausarse al quedar en segundo plano.</string>
+    <string name="blocked">Hay algo sonando, pero solo llega silencio. Es posible que esa app bloquee la captura.</string>
+    <string name="need_audio">Sin el permiso de micrófono Android no deja capturar el audio de otras apps. Actívalo en Ajustes › Apps › Traductor en vivo › Permisos.</string>
+    <string name="need_notifications">Sin notificaciones no verás los controles mientras usas YouTube. Actívalas en Ajustes para hacer la prueba.</string>
+    <string name="consent_denied">No aceptaste la captura, así que no se inició.</string>
+    <string name="no_player">No hay una app para abrir archivos WAV. La grabación está en Descargas/TraductorEnVivo.</string>
+    <string name="channel_name">Captura en curso</string>
+</resources>

@@ -1,0 +1,216 @@
+# Traductor en vivo para Android (nombre provisional)
+
+App Android que captura el audio de YouTube, lo traduce de inglés a español y lo reproduce con una voz en off, mientras el original sigue sonando bajito. Toda la inferencia ocurre en el teléfono.
+
+**Estado:** hito 1 implementado, pendiente de validar en un teléfono real. Las casillas se marcan después de esa prueba.
+
+## Alcance del MVP
+
+| Incluye | No incluye |
+|---|---|
+| Android 10 o superior (API 29), arm64 | iPhone |
+| YouTube como objetivo; Twitch como extra | Llamadas (WhatsApp, Meet, Zoom): Android no permite capturarlas por esta vía |
+| Inglés → español | Otros idiomas |
+| Una voz fija en español | Clonar la voz original (versión 2) |
+| Funcionamiento en segundo plano | Eludir el bloqueo de apps que impiden la captura |
+| Inferencia local en CPU | Servidores o API en la nube |
+
+Internet se usa solo para descargar los modelos la primera vez.
+
+## Objetivos medibles
+
+Son metas del proyecto, no resultados obtenidos.
+
+- RAM total: 1,5 GB o menos. Límite absoluto: 2 GB.
+- La voz empieza 2 s o menos después de que termina cada frase.
+- 10 minutos seguidos sin cierres ni retraso creciente.
+- La app nunca traduce su propia voz.
+
+**Teléfono de prueba:** por definir (modelo, RAM y versión de Android).
+
+## Arquitectura
+
+```
+YouTube
+  → AudioPlaybackCapture
+  → conversión a 16 kHz mono float32
+  → Silero VAD (corta en frases)
+  → Canary 180M Flash (voz en inglés → texto en español)
+  → cola de frases
+  → Pocket TTS (texto → voz fija en español)
+  → AudioTrack → parlante, con el original atenuado
+```
+
+### Decisiones tomadas
+
+1. **Kotlin nativo.** La captura, el servicio y el foco de audio son API de Android.
+2. **sherpa-onnx como único motor.** Ejecuta VAD, Canary y Pocket TTS.
+3. **Un servicio en primer plano** es dueño de la captura y mantiene los modelos cargados. No se cargan por frase.
+4. **Hilos separados** para captura, transcripción y voz, unidos por colas con límite. La captura nunca espera a la inferencia.
+5. **Se traduce por frases cerradas**, no palabra por palabra.
+6. **El original se atenúa, no se silencia.** Así no hacen falta ADB, Shizuku ni root.
+7. **Cada motor va detrás de una interfaz**, para poder cambiar de modelo sin tocar el resto:
+
+```kotlin
+interface SpeechTranslator {
+    /** Recibe PCM de 16 kHz mono y devuelve texto en español. */
+    suspend fun translate(samples: FloatArray): String
+}
+
+interface SpeechSynthesizer {
+    val sampleRate: Int
+    /** Entrega audio por bloques a medida que se genera. */
+    fun synthesize(text: String, speed: Float = 1.0f): Flow<FloatArray>
+}
+```
+
+## Modelos
+
+### Plan A (empezar por aquí)
+
+| Función | Modelo | Descarga | RAM máxima |
+|---|---|---|---|
+| Detectar frases | Silero VAD | 2 MB | < 10 MB |
+| Voz EN → texto ES | Canary 180M Flash | 273 MB | ~780 MB |
+| Texto → voz ES | Pocket TTS, español, 6 capas, int8 | ~165 MB | 300–500 MB (**estimación, sin medir**) |
+
+### Plan B (si Canary es lento o traduce mal)
+
+| Función | Modelo | Dato conocido |
+|---|---|---|
+| Voz EN → texto EN | Moonshine small | 0,6–0,76 GB de RAM en un Snapdragon 870 |
+| Texto EN → texto ES | Bergamot (Firefox), con Foxlet Translate | ~37 MB por dirección |
+
+Si Moonshine se usa, conviene hacerlo a través de sherpa-onnx: su AAR propia trae otra `libonnxruntime.so` y ambas chocan al empaquetar.
+
+### Voz de respaldo
+
+Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voces.
+
+## Detalles de Android
+
+### Captura
+
+- Requiere `RECORD_AUDIO`, el consentimiento de `MediaProjection` y un servicio en primer plano de tipo `mediaProjection`.
+- En Android 14 o superior, el servicio debe estar iniciado antes de obtener la proyección, y hay que pedir consentimiento en cada sesión.
+- Registrar `MediaProjection.Callback` y cerrar todo con orden en `onStop()`. El sistema o el usuario pueden cortar la proyección en cualquier momento, por ejemplo al bloquear la pantalla en versiones recientes.
+- Capturar `USAGE_MEDIA`, `USAGE_GAME` y `USAGE_UNKNOWN`.
+- Excluir el UID propio con `excludeUid()` para que la app no se escuche a sí misma.
+- Una app que bloquea la captura entrega silencio, no un error. Hay que detectarlo y avisar al usuario.
+
+### Atenuación
+
+- Pedir foco con `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` al empezar a hablar y soltarlo cuando la cola quede vacía.
+- Reproducir la traducción con `USAGE_ASSISTANT`.
+- **Riesgo:** YouTube podría pausarse en vez de bajar el volumen.
+- **Riesgo:** la copia capturada también podría llegar atenuada y empeorar la transcripción.
+- **Alternativa:** poner el volumen multimedia en 0 y reproducir la traducción por otro canal. En Android estándar la captura ocurre antes de ese volumen, pero hay que comprobarlo por fabricante. Siempre se debe restaurar el volumen original, incluso si la app falla.
+
+### Retraso acumulado
+
+El español suele ser más largo que el inglés. Si la cola crece, subir la velocidad de la voz de a poco, hasta 1,25×. Si aun así no alcanza, descartar las frases más antiguas y registrarlo.
+
+## Hitos
+
+Cada hito debe cumplir su criterio en un teléfono real antes de pasar al siguiente. El emulador no sirve para validar audio ni rendimiento.
+
+### 1. Captura y atenuación, sin IA
+
+- [ ] Botón para iniciar y detener, con notificación persistente.
+- [ ] Capturar YouTube y mostrar el nivel de audio.
+- [ ] Guardar 30 s en WAV para revisarlos (solo en compilación debug).
+- [ ] Reproducir un WAV de prueba encima de YouTube y atenuar el original.
+- [ ] Comparar el nivel capturado con y sin atenuación.
+
+**Criterio:** funciona con la app en segundo plano, YouTube no se pausa, el WAV se entiende y no contiene la voz de prueba.
+
+**Cómo probarlo:** iniciar la captura, abrir YouTube y tocar «Prueba 30 s» en la notificación. La prueba alterna 5 s sin voz y 5 s con voz, tres veces; guarda el WAV en `Descargas/TraductorEnVivo` (solo en debug) y muestra la diferencia de nivel. Se lanza desde la notificación porque YouTube puede pausarse al abrir otra app.
+
+**Compilar:** `./gradlew assembleDebug` con JDK 17 o superior y el SDK de Android 36. El APK queda en `app/build/outputs/apk/debug/`.
+
+### 2. Medición de modelos, sin captura
+
+- [ ] Descargar modelos con progreso, reanudación y verificación SHA-256.
+- [ ] Procesar un clip de voz en inglés de 5 minutos.
+- [ ] Medir para Canary y Pocket TTS: tiempo de carga, factor de tiempo real (RTF), latencia por frase y RAM máxima.
+- [ ] Repetir con ambos modelos trabajando a la vez.
+- [ ] Guardar los resultados en `docs/benchmarks.md`, con modelo de teléfono y versión de Android.
+
+**Criterio:** con ambos a la vez, cada etapa mantiene un RTF menor que 0,8 y la RAM total queda bajo 1,5 GB. Si Canary no cumple, pasar al plan B. Si falla Pocket TTS, probar Piper.
+
+RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más rápido que el tiempo real.
+
+### 3. Subtítulos en vivo
+
+- [ ] Unir captura, VAD y traducción.
+- [ ] Mostrar el texto en español en la app; la ventana flotante es opcional.
+- [ ] Ajustar el corte de frases. Partir con un máximo de 8 s por segmento.
+
+**Criterio:** 10 minutos de YouTube sin cierres ni retraso creciente.
+
+### 4. Voz en off
+
+- [ ] Conectar la cola con la voz y la atenuación.
+- [ ] Aplicar el control de retraso.
+- [ ] Medir temperatura y batería en una sesión de 30 minutos.
+
+**Criterio:** se cumplen todos los objetivos medibles.
+
+### 5. Versión 2
+
+- [ ] Clonación de voz opcional, solo con consentimiento de la persona.
+- [ ] Más idiomas.
+- [ ] Más apps y navegadores (probar Firefox primero).
+
+## Lo que falta comprobar
+
+| Duda | Dónde se resuelve |
+|---|---|
+| ¿YouTube baja el volumen o se pausa? | Hito 1 |
+| ¿La atenuación afecta el audio capturado? | Hito 1 |
+| Velocidad de Canary en un teléfono: no encontramos mediciones | Hito 2 |
+| RAM real de Pocket TTS | Hito 2 |
+| Calidad de Canary con música, ruido o varias voces | Hitos 2 y 3 |
+| Nombres exactos de los paquetes de modelos y versión de sherpa-onnx compatible | Hito 2 |
+
+## Estructura sugerida
+
+```
+app/src/main/java/.../
+  ui/          pantalla principal y permisos
+  service/     servicio en primer plano y ciclo de vida
+  audio/       captura, resampleo, reproducción y foco
+  engine/      interfaces y motores (Canary, Pocket TTS, planes B)
+  pipeline/    VAD, colas y control de retraso
+  models/      descarga y verificación
+docs/
+  benchmarks.md
+```
+
+## Privacidad y licencias
+
+- El audio se procesa en memoria. No se guarda ni se envía, salvo el WAV de depuración.
+- Los pesos de Pocket TTS usan CC BY 4.0: hay que dar crédito a Kyutai. Sus condiciones prohíben clonar una voz sin consentimiento explícito.
+- Cada voz predefinida tiene su propia licencia.
+- Foxlet Translate es MIT; Bergamot y los modelos de Mozilla son MPL-2.0.
+- Antes de publicar, revisar la licencia de cada modelo y voz que se incluya.
+
+## Referencias
+
+- [Captura de audio en Android](https://developer.android.com/media/platform/av-capture)
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts)
+- [Pocket TTS para Android](https://github.com/Glowing-Radiant/pocket-tts-android)
+- [Voces de Pocket TTS en español para sherpa-onnx](https://huggingface.co/sunpebble/voices)
+- [speech-android: RAM medida de Canary y otros modelos](https://github.com/soniqo/speech-android)
+- [Foxlet Translate](https://github.com/yinvoke/foxlet-translate)
+- [RootlessJamesDSP: ejemplo real de captura de otras apps](https://github.com/timschneeb/RootlessJamesDSP) (revisar su licencia antes de copiar código)
+- [Medición de transcripción en un Snapdragon 870](https://github.com/davamix/ondevice-streaming-asr-bench)
+
+## Instrucciones para Claude Code
+
+1. Trabajar un hito a la vez, empezando por el 1. No agregar modelos hasta que se cumpla su criterio.
+2. Antes de usar una API de sherpa-onnx, comprobarla en la versión instalada. No suponer nombres de clases ni de archivos.
+3. No presentar como verificado algo que solo compiló. Pedir la prueba en el teléfono e indicar qué revisar.
+4. Mantener la inferencia fuera del hilo principal y de los hilos de audio.
+5. Actualizar este README cuando una prueba cambie una decisión.
