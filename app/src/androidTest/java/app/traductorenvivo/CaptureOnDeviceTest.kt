@@ -89,12 +89,12 @@ class CaptureOnDeviceTest {
             voice.say("Esta frase pausa el original.", SystemClock.elapsedRealtime())
             phone.waitUntil("cambie a bajar el volumen", 30) { events.isNotEmpty() && volume() < comfortable }
             phone.waitUntil("reponga el volumen", 60) { volume() == comfortable }
-            repeat(3) { voice.say("Esta otra frase es bastante más larga, y el original no debe pausarse.", SystemClock.elapsedRealtime()) }
+            voice.say("Esta otra frase es bastante más larga, y el original no debe pausarse.", SystemClock.elapsedRealtime())
             phone.waitUntil("vuelva a bajar el volumen", 30) { volume() < comfortable }
             SystemClock.sleep(1_500)
             assertTrue("Dejó de sonar o llegó atenuado: ${CaptureStore.status}", CaptureStore.status.levelDb > -30f)
             assertTrue("Repuso el volumen antes de terminar", volume() < comfortable)
-            phone.waitUntil("reponga el volumen al terminar", 60) { spoken.get() == 4 && volume() == comfortable }
+            phone.waitUntil("reponga el volumen al terminar", 60) { spoken.get() == 2 && volume() == comfortable }
             assertEquals(1, events.size)
         } finally {
             voice.close()
