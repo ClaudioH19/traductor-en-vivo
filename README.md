@@ -2,7 +2,7 @@
 
 App Android que captura el audio de YouTube, lo traduce de inglés a español y lo reproduce con una voz en off, mientras el original sigue sonando bajito. Toda la inferencia ocurre en el teléfono.
 
-**Estado:** hito 1 implementado, pendiente de validar en un teléfono real. Las casillas se marcan después de esa prueba.
+**Estado:** hito 1 implementado, pendiente de validar en un teléfono real. Las casillas se marcan después de esa prueba. En un Android emulado ya funciona (ver [Simulación](#simulación)).
 
 ## Alcance del MVP
 
@@ -162,12 +162,26 @@ RTF = tiempo de cómputo ÷ duración del audio. Menor que 1 significa más ráp
 - [ ] Más idiomas.
 - [ ] Más apps y navegadores (probar Firefox primero).
 
+## Simulación
+
+GitHub ejecuta la app en Android 10, 14 y 16 emulados con cada cambio (`.github/workflows/pruebas.yml`). El módulo `reproductor` hace de YouTube: emite un tono y se comporta como una app normal, una que se pausa o una que bloquea la captura.
+
+Con un emulador o teléfono conectado se ejecuta igual: `./gradlew :app:connectedDebugAndroidTest`.
+
+Sirve para detectar errores en permisos, captura y foco. **No cumple el criterio de ningún hito**: no usa YouTube ni mide la calidad del audio o el rendimiento real.
+
+Resultado en Android 11 emulado (26-12-2026):
+
+- Android atenuó el original y la copia capturada mantuvo su nivel (−0,2 y −0,6 dB).
+- La voz propia no quedó en la grabación.
+- Si el servicio de audio de Android se reinicia, la captura se detiene y no se retoma sola. Resolverlo antes del hito 3.
+
 ## Lo que falta comprobar
 
 | Duda | Dónde se resuelve |
 |---|---|
 | ¿YouTube baja el volumen o se pausa? | Hito 1 |
-| ¿La atenuación afecta el audio capturado? | Hito 1 |
+| ¿La atenuación afecta el audio capturado? En el emulador, no | Hito 1, en un teléfono |
 | Velocidad de Canary en un teléfono: no encontramos mediciones | Hito 2 |
 | RAM real de Pocket TTS | Hito 2 |
 | Calidad de Canary con música, ruido o varias voces | Hitos 2 y 3 |
@@ -183,6 +197,7 @@ app/src/main/java/.../
   engine/      interfaces y motores (Canary, Pocket TTS, planes B)
   pipeline/    VAD, colas y control de retraso
   models/      descarga y verificación
+reproductor/   app que hace de YouTube en la simulación
 docs/
   benchmarks.md
 ```

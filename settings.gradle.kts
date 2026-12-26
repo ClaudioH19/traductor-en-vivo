@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "traductor-en-vivo"
 include(":app")
+include(":reproductor")
