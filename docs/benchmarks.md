@@ -57,6 +57,24 @@ La RAM de Pocket TTS depende de cuántos segundos de voz recibe como ejemplo. El
 
 El código de la app, con los modelos reales y el mismo discurso repetido, recibió audio en tiempo real en el servidor durante 11,1 minutos: 104 frases, 1,0 s de retraso medio, 2,4 s el peor, 679 MB de RAM y ningún audio saltado. El retraso medio de cada minuto se mantuvo entre 0,7 y 1,5 s. Solo incluye subtítulos, sin voz.
 
+### Sesión larga con voz
+
+La misma prueba con los dos modelos, la voz Andrea y frases de 4 s como máximo: 11,4 minutos y 130 frases. El altavoz se simula, así que no mide el retraso propio de Android.
+
+| | Con los silencios del motor | Con los silencios recortados |
+|---|---|---|
+| Retraso medio de la voz | 4,2 s | **2,9 s** |
+| Mediana | 4,1 s | **2,4 s** |
+| El peor | 9,0 s | **7,8 s** |
+| Empiezan en 2 s o menos | 22 % | **41 %** |
+| Frases sin voz | 0 | **0** |
+| RAM máxima | 1216 MB | **1229 MB** |
+
+- **No cumple la meta de 2 s**, ni siquiera en un servidor. Las frases que no esperan a la anterior empiezan en 1,5 s; el resto del retraso es esperar a que termine la voz anterior.
+- El retraso no crece: cada minuto promedia entre 1,7 y 3,8 s, y el último, 2,0 s.
+- Pocket TTS deja hasta 1 s de silencio al final de cada parte. sherpa-onnx lo acorta en el resultado final, pero no en los bloques que entrega en vivo, así que lo hace `SilenceTrimmer.kt`.
+- Canary entendió la voz con un error de 5 % antes del recorte y 6 % después, contando los nombres propios. La diferencia es pequeña y las muestras no son idénticas.
+
 ### Corte de frases
 
 Se comparó sobre el mismo discurso, transcrito en inglés para ver dónde caen los cortes. Es una sola persona que habla pausado: con videos más rápidos puede cambiar.
@@ -76,7 +94,7 @@ Con 12 s de máximo se corta un poco mejor, pero hay frases de 15 s y el subtít
 
 ### Largo de frase y retraso de la voz
 
-Una frase no puede empezar a oírse hasta que termine la anterior, así que las frases largas atrasan a las que siguen. Es una simulación con los tiempos medidos en el servidor para cada frase, y con esos tiempos duplicados para imitar un equipo más lento. Incluye el control de velocidad de la app.
+Una frase no puede empezar a oírse hasta que termine la anterior, así que las frases largas atrasan a las que siguen. Es una simulación con los tiempos medidos en el servidor para cada frase, y con esos tiempos duplicados para imitar un equipo más lento. Incluye el control de velocidad de la app. Es algo optimista: con 4 s, la sesión real dio 2,9 s de retraso medio y no 2,5 s.
 
 | Máximo | Frases | Retraso medio | Peor | Con el doble de tiempo: medio | Peor |
 |---|---|---|---|---|---|

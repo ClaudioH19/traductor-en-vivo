@@ -113,7 +113,7 @@ Piper en español, también con sherpa-onnx. Es más liviano, pero no clona voce
 - **Riesgo:** YouTube podría pausarse en vez de bajar el volumen.
 - **Riesgo:** la copia capturada también podría llegar atenuada y empeorar la transcripción.
 - **Alternativa:** si el original se pausa al pedir el foco, la app lo suelta y, por el resto de la sesión, baja a la mitad el volumen multimedia mientras habla. La voz sale por el canal de alarmas, con su propio volumen. Se baja a la mitad y no a 0, porque el original debe seguir oyéndose.
-- En Android estándar la captura ocurre antes del volumen multimedia, así que bajarlo no debería afectarla. Hay que comprobarlo por fabricante.
+- En Android estándar la captura ocurre antes del volumen multimedia, y en el emulador bajarlo no cambió el nivel capturado. Hay que comprobarlo por fabricante.
 - El volumen original se guarda antes de bajarlo. Si la app se cierra de golpe, se repone al volver a abrirla. Si el usuario lo mueve entretanto, se respeta.
 
 ### Subtítulos sobre YouTube
@@ -127,7 +127,7 @@ Si la traducción no da abasto, esperan como máximo 15 s de audio: se descartan
 
 El español suele ser más largo que el inglés: con el discurso de medición, la voz dura 1,1 veces el original. Si la frase ya se atrasó o hay otras esperando, la voz acelera de a poco, hasta 1,25×. Si aun así no alcanza, se descartan las frases más antiguas (esperan como máximo unos 6 s de voz) y el informe lo registra.
 
-**Límite de este diseño:** con alguien que habla sin pausas, una frase corta después de una larga tiene que esperar a que termine la voz anterior. La meta de 2 s se puede cumplir en promedio, no en todas las frases.
+**Límite de este diseño:** con alguien que habla sin pausas, una frase corta después de una larga tiene que esperar a que termine la voz anterior. En un servidor, con un discurso continuo, la voz empieza en 2,9 s de promedio y el 41 % de las frases cumple la meta de 2 s. El retraso no crece. Ver [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Hitos
 
